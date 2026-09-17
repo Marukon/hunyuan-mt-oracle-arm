@@ -128,6 +128,9 @@ chmod +x scripts/deploy_debian_arm.sh
 ```
 
 > 不想联网下载？第 3 步输入 `n`，脚本会再问一次"已有模型的绝对路径"，留空则稍后自行放置模型并重启服务即可。
+>
+> 默认直链指向 HuggingFace 官方仓库 `tencent/Hy-MT2-1.8B-GGUF` 的 `Hy-MT2-1.8B-Q4_K_M.gguf`（1.13 GB），
+> 主链失败会自动切换 ModelScope 镜像；若上游文件名变更导致 404，用 `--model-url <新直链>` 覆盖即可。
 
 ### 3. 脚本参数（非交互部署 / 自定义模型）
 
