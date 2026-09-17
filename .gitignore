@@ -1,0 +1,16 @@
+# 模型权重与编译产物（体积大，不入库）
+/models/
+/runtimes/
+
+# Python
+__pycache__/
+*.py[cod]
+backend/venv/
+backend/llama_env.conf
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

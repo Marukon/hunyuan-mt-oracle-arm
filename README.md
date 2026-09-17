@@ -1,0 +1,508 @@
+# Hunyuan MT Oracle ARM
+
+面向 **Debian 13 / ARM64** 的本地化混元翻译 Web 服务：llama.cpp 本地推理 + FastAPI 后端 + 零依赖前端，
+对外只暴露 Nginx 一个入口，无任何外部 API 依赖，数据不出内网。
+
+```
+浏览器  ──▶  Nginx (80 / 443)
+               ├── /        → frontend/ 静态文件（Nginx 直接读，零额外进程）
+               └── /api/    → FastAPI (Unix domain socket，不占 TCP 端口)
+                                └──▶ llama-server  127.0.0.1:10800（仅本机）
+```
+
+---
+
+## 目录
+
+- [功能特性](#功能特性)
+- [目录结构](#目录结构)
+- [环境要求](#环境要求)
+- [快速部署（一键脚本，推荐）](#快速部署一键脚本推荐)
+- [手动分步部署](#手动分步部署)
+- [接入 Nginx（必需）](#接入-nginx必需)
+- [API 参考](#api-参考)
+- [配置与调优](#配置与调优)
+- [前端开发约定](#前端开发约定)
+- [常见问题（FAQ）](#常见问题faq)
+- [更新与卸载](#更新与卸载)
+- [致谢与许可](#致谢与许可)
+
+---
+
+## 功能特性
+
+| 能力 | 说明 |
+|---|---|
+| 🧠 本地推理 | llama.cpp 编译 `llama-server`，ARM64 启用 `-DGGML_CPU_AARCH64=ON`（NEON 汇编加速），模型完全离线运行 |
+| 🔌 单入口架构 | 对外仅 Nginx 的 80/443；FastAPI 走 Unix socket；llama-server 仅监听 `127.0.0.1:10800` |
+| 🎯 三模合一 | **自动模式**（短词自动走词典、长文自动走直译）、**词典模式**（Markdown 结构化解析）、**翻译模式**（纯净直译） |
+| 📖 词典渲染 | 零依赖 Markdown 渲染器，词头着色、词性胶囊、音标高亮；模型不守格式时自动归一化补全 |
+| 📝 翻译风格 | 通用 / **学术论文** 两套预设，通过提示词注入语域约束（术语统一、客观书面、保留引用与公式编号） |
+| 🧹 学术文本清洗 | 前端 + 后端双实现的 PDF 复制文本清洗：连字还原、断词连字符合并、异常换行归一 |
+| ⚡ 实时流式 | SSE 打字机输出，前端 `requestAnimationFrame` 节流渲染；后端 `proxy_buffering off` 保证零延迟 |
+| 💻 硬件面板 | 设置页实时读取 CPU 型号、架构、NEON 支持、内存占用，并支持在线调节推理线程数 |
+| 📚 历史记录 | 本地 `localStorage` 持久化，抽屉式回看与一键清空 |
+
+---
+
+## 目录结构
+
+```
+hunyuan-mt-oracle-arm/
+├── backend/                     # FastAPI 服务端
+│   ├── app.py                   # API 网关、SSE 流式接口、静态托管开关
+│   ├── hunyuan_engine.py        # 提示词工程 + llama-server 通信管道（含风格注入）
+│   ├── hardware_arm.py          # ARM 硬件嗅探、内存 / 线程推荐
+│   ├── text_cleaner.py          # 学术级 PDF 文本清洗（Python 实现）
+│   ├── llama_env.conf           # 推理线程配置（部署脚本生成，Web 设置页可改）
+│   └── requirements.txt         # Python 依赖
+├── frontend/                    # 纯静态前端（全部平铺，便于整体上传）
+│   ├── index.html               # 主页面
+│   ├── style.css                # 样式与暗色主题
+│   ├── app.js                   # 交互驱动、SSE 渲染、状态持久化
+│   ├── markdown.js              # 词典模式 Markdown 渲染器
+│   ├── text_cleaner.js          # 浏览器端文本清洗（与 Python 版逻辑对齐）
+│   └── favicon.ico              # 站点图标
+├── scripts/
+│   ├── deploy_debian_arm.sh     # 一键部署脚本
+│   └── nginx_hunyuan.conf       # Nginx 站点配置模板
+├── models/                      # 模型目录（部署时自动创建，GGUF 放这里）
+└── runtimes/                    # 编译产物（部署时自动创建，存放 llama-server）
+```
+
+---
+
+## 环境要求
+
+| 项目 | 要求 |
+|---|---|
+| 操作系统 | Debian 13 (trixie) / Ubuntu 24.04+，**ARM64 (aarch64)** 为推荐平台（x86_64 同样可用，但不启用 NEON 专用编译项） |
+| CPU / 内存 | 4 核 4 GB 起可跑 1.8B Q4 量化；7B Q4 建议 ≥ 8 GB 内存 |
+| 磁盘 | 编译过程约需 3 GB（llama.cpp 源码 + 中间产物），模型另计（1.8B Q4 ≈ 1.1 GB） |
+| 软件 | `bash`、`sudo` 权限、`git`、`cmake`、`gcc`、`python3-venv`、`wget`、`nginx`（脚本会自动安装除 nginx 外的构建依赖） |
+| 网络 | 首次部署需能访问 GitHub（拉取 llama.cpp）与模型下载站（HuggingFace / ModelScope） |
+
+---
+
+## 快速部署（一键脚本，推荐）
+
+### 1. 获取代码
+
+```bash
+sudo mkdir -p /var/www && cd /var/www
+git clone https://github.com/Marukon/hunyuan-mt-oracle-arm.git
+cd hunyuan-mt-oracle-arm
+```
+
+### 2. 运行部署脚本
+
+```bash
+chmod +x scripts/deploy_debian_arm.sh
+./scripts/deploy_debian_arm.sh
+```
+
+脚本会依次执行 7 个步骤：
+
+| 步骤 | 内容 |
+|---|---|
+| `[1/7]` | `apt` 安装构建依赖（build-essential / cmake / git / python3-venv） |
+| `[2/7]` | 克隆 llama.cpp 并**就地编译** `llama-server`（ARM64 自动开启 NEON），产物放入 `runtimes/` |
+| `[3/7]` | **询问是否现在下载模型**（默认 `Y`），确认后用 `wget -c` 下载到 `models/`，主链失败自动切换备用镜像 |
+| `[4/7]` | 生成 `backend/llama_env.conf`，按 CPU 核心数给出推荐线程数 |
+| `[5/7]` | 创建 `backend/venv` 并安装 `requirements.txt` |
+| `[6/7]` | 探测 Nginx 运行用户（默认 `www-data`），用于 socket 权限协同 |
+| `[7/7]` | 写入并启动 `hunyuan-llama.service` 与 `hunyuan-web.service` |
+
+第 3 步的交互长这样：
+
+```
+==> [3/7] 准备模型文件...
+    模型目录：/var/www/hunyuan-mt-oracle-arm/models
+
+    是否现在下载混元翻译模型（Hy-MT2-1.8B Q4_K_M，约 1.1 GB）？
+    下载模型？[Y/n] y
+    GGUF 直链（回车使用默认）:
+    直链：https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf
+    保存：/var/www/hunyuan-mt-oracle-arm/models/Hy-MT2-1.8B-Q4_K_M.gguf
+[✔] 模型下载完成：Hy-MT2-1.8B-Q4_K_M.gguf  (1.1G)
+```
+
+> 不想联网下载？第 3 步输入 `n`，脚本会再问一次"已有模型的绝对路径"，留空则稍后自行放置模型并重启服务即可。
+
+### 3. 脚本参数（非交互部署 / 自定义模型）
+
+```bash
+./scripts/deploy_debian_arm.sh                     # 交互式（默认行为）
+./scripts/deploy_debian_arm.sh --download-model    # 不询问，直接下载默认模型
+./scripts/deploy_debian_arm.sh --no-download-model # 不询问，跳过下载
+./scripts/deploy_debian_arm.sh --model-url <URL>   # 指定任意 GGUF 直链下载
+./scripts/deploy_debian_arm.sh --model /path/x.gguf# 使用本地已有的模型文件（只校验，不复制）
+./scripts/deploy_debian_arm.sh --help              # 查看用法
+```
+
+### 4. 验证服务
+
+```bash
+# 推理引擎与后端服务状态
+sudo systemctl status hunyuan-llama hunyuan-web
+
+# 后端 API 是否就绪
+curl http://127.0.0.1:10800/v1/models          # llama-server
+curl --unix-socket /run/hunyuan-web/hunyuan-web.sock http://localhost/api/status
+
+# 跟踪推理日志
+journalctl -u hunyuan-llama -f
+```
+
+三个检查点都通过后，进入下一节接入 Nginx，即可用浏览器访问。
+
+---
+
+## 手动分步部署
+
+不喜欢一键脚本，或需要自定义路径时，按下面步骤执行。
+
+### 1. 编译 llama-server
+
+```bash
+cd /var/www/hunyuan-mt-oracle-arm
+mkdir -p runtimes models
+
+cd /tmp && rm -rf llama.cpp
+git clone --depth=1 https://github.com/ggml-org/llama.cpp.git
+cd llama.cpp && mkdir build && cd build
+
+# ARM64 平台（推荐）
+cmake .. -DGGML_CPU_AARCH64=ON -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF
+# x86_64 平台去掉 -DGGML_CPU_AARCH64=ON
+
+cmake --build . -j$(nproc) --target llama-server
+cp bin/llama-server /var/www/hunyuan-mt-oracle-arm/runtimes/llama-server
+chmod +x /var/www/hunyuan-mt-oracle-arm/runtimes/llama-server
+```
+
+### 2. 下载模型
+
+```bash
+cd /var/www/hunyuan-mt-oracle-arm/models
+wget -c -O Hy-MT2-1.8B-Q4_K_M.gguf \
+  "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf"
+# 国内网络可用 ModelScope 镜像：
+# wget -c -O Hy-MT2-1.8B-Q4_K_M.gguf \
+#   "https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT2-1.8B-GGUF/resolve/master/Hy-MT2-1.8B-Q4_K_M.gguf"
+```
+
+> 任何混元翻译系列（或兼容的翻译）GGUF 模型均可直接替换，修改 systemd 里的 `-m` 路径即可。
+
+### 3. Python 环境
+
+```bash
+cd /var/www/hunyuan-mt-oracle-arm/backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -U pip
+pip install -r requirements.txt
+```
+
+### 4. 线程配置
+
+```bash
+echo "LLAMA_THREADS=3" > /var/www/hunyuan-mt-oracle-arm/backend/llama_env.conf
+```
+
+### 5. systemd 服务
+
+`/etc/systemd/system/hunyuan-llama.service`：
+
+```ini
+[Unit]
+Description=Hunyuan LLM Inference (llama-server ARM NEON)
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/var/www/hunyuan-mt-oracle-arm
+EnvironmentFile=/var/www/hunyuan-mt-oracle-arm/backend/llama_env.conf
+ExecStart=/var/www/hunyuan-mt-oracle-arm/runtimes/llama-server -m /var/www/hunyuan-mt-oracle-arm/models/Hy-MT2-1.8B-Q4_K_M.gguf --port 10800 --host 127.0.0.1 -c 2048 -t ${LLAMA_THREADS}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/hunyuan-web.service`：
+
+```ini
+[Unit]
+Description=Hunyuan Web Translator (FastAPI via Unix Socket)
+After=network.target hunyuan-llama.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+UMask=0007
+RuntimeDirectory=hunyuan-web
+RuntimeDirectoryMode=0755
+WorkingDirectory=/var/www/hunyuan-mt-oracle-arm/backend
+Environment=LLAMA_SERVER_URL=http://127.0.0.1:10800
+Environment=SERVE_FRONTEND=0
+ExecStart=/var/www/hunyuan-mt-oracle-arm/backend/venv/bin/uvicorn app:app --uds /run/hunyuan-web/hunyuan-web.sock
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now hunyuan-llama.service hunyuan-web.service
+```
+
+---
+
+## 接入 Nginx（必需）
+
+模板见 `scripts/nginx_hunyuan.conf`，核心要点：
+
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+
+    root /var/www/hunyuan-mt-oracle-arm/frontend;   # ← 改成你的实际路径
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 静态资源强缓存（前端用 ?v= 版本号主动击穿）
+    location ~* \.(css|js|mjs|png|jpe?g|gif|svg|ico|webp|woff2?|ttf)$ {
+        expires 30d;
+        access_log off;
+        try_files $uri =404;
+    }
+
+    # API：反代到 Unix socket
+    location /api/ {
+        proxy_pass http://unix:/run/hunyuan-web/hunyuan-web.sock;
+
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection        "";
+
+        proxy_buffering off;      # 关键：关闭缓冲，否则打字机 SSE 会一顿一顿
+        proxy_cache off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+        chunked_transfer_encoding on;
+    }
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header Referrer-Policy no-referrer-when-downgrade always;
+}
+```
+
+应用配置：
+
+```bash
+sudo cp scripts/nginx_hunyuan.conf /etc/nginx/sites-available/hunyuan-mt
+sudo ln -s /etc/nginx/sites-available/hunyuan-mt /etc/nginx/sites-enabled/
+# 编辑 server_name 与 root 为你的实际值
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+### HTTPS
+
+```bash
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d your-domain.com
+```
+
+### 加访问密码（可选）
+
+在 `server` 块内加一行（`/api/` 也会被一并保护；前端请求同源，浏览器登录一次后自动携带凭据）：
+
+```nginx
+auth_basic "Authorization";
+auth_basic_user_file /etc/nginx/.htpasswd;
+
+# 生成密码文件：
+# sudo apt install -y apache2-utils && sudo htpasswd -c /etc/nginx/.htpasswd <用户名>
+```
+
+> ⚠️ 请勿用 `https://用户:密码@域名/` 这种内嵌凭据的地址访问：浏览器规范禁止 `fetch` 使用带 userinfo 的 URL。
+> 本项目前端已用 `location.origin` 拼接 API 地址规避该问题，但仍建议直接在弹窗中登录。
+
+### 权限提示
+
+Nginx 的 worker 用户（Debian 默认 `www-data`）必须能读取 `root` 指向的目录，并且能连接 `/run/hunyuan-web/hunyuan-web.sock`。
+一键脚本已通过 `Group=` + `UMask=0007` 让服务组与 Nginx 用户一致，从而只给组内 0770 权限，无需 0777 裸放。
+
+---
+
+## API 参考
+
+所有接口默认前缀 `/api/`，返回 JSON；`/api/translate` 为 SSE 流。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| `POST` | `/api/translate` | 流式翻译 / 词典解析（SSE） |
+| `GET` | `/api/status` | 推理引擎与后端运行状态 |
+| `GET` | `/api/hardware` | CPU 型号、架构、NEON 支持、内存与推荐配置 |
+| `GET` | `/api/config` | 读取当前推理线程配置 |
+| `POST` | `/api/config` | 设置推理线程数并尝试重启 llama-server |
+| `POST` | `/api/clean` | 学术级文本清洗（可单独调用） |
+| `GET` | `/api/models` | 列出 `models/` 下的 GGUF 文件 |
+| `POST` | `/api/models/download` | 后台直链下载模型 |
+
+### `POST /api/translate` 请求体
+
+```json
+{
+  "text": "The results demonstrate a significant improvement.",
+  "source_lang": "auto",
+  "target_lang": "zh-Hans",
+  "mode": "auto",
+  "show_phonetics": false,
+  "show_examples": false,
+  "transl_style": "academic",
+  "temperature": 0.3,
+  "top_p": 0.85
+}
+```
+
+| 字段 | 取值 | 说明 |
+|---|---|---|
+| `mode` | `auto` / `dictionary` / `translate` | 工作模式；`auto` 下短词自动走词典 |
+| `transl_style` | `general` / `academic` | 翻译风格预设，仅对 `translate` 模式生效 |
+| `show_phonetics` / `show_examples` | bool | 词典模式是否输出音标、双语例句 |
+
+### SSE 响应片段
+
+```
+data: {"mode": "translate", "delta": "", "is_start": true, "elapsed_ms": 2.1}
+
+data: {"mode": "translate", "delta": "该结果", "elapsed_ms": 88.4}
+
+data: {"mode": "translate", "done": true, "elapsed_ms": 1520.7}
+```
+
+命令行快速验证：
+
+```bash
+curl -N -X POST http://your-domain.com/api/translate \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"hello world","target_lang":"zh-Hans","mode":"translate"}'
+```
+
+---
+
+## 配置与调优
+
+### 推理线程数
+
+- 文件：`backend/llama_env.conf`，内容形如 `LLAMA_THREADS=3`
+- 也可在 Web 界面「设置 → 基础与硬件 → 推理线程调节」中在线修改并应用（后端会写入文件并尝试重启 llama-server）
+- 经验值：4 核取 3、8 核取 6；线程数接近核心数时吞吐最佳，但会挤压其他服务
+
+### 上下文长度
+
+systemd 中 `-c 2048` 为上下文窗口。翻译长文且内存充足时可提升到 `4096`，内存占用会相应增加。
+
+### 学术论文风格
+
+`transl_style: "academic"` 时注入的约束包括：术语统一且全文一致、客观非人称化表述、禁止口语化、
+完整保留引用标注 / 公式 / 变量名 / 单位 / 图表编号、长难句可依目标语学术规范调整语序但不增删原意。
+中译外与外译外分别使用中文 / 英文两套指令，兼容 Hy-MT 官方指令模板。
+
+> 小参数模型（1.8B）对指令的遵守程度有限。若需要极致术语一致性，建议在
+> `backend/hunyuan_engine.py` 的提示词中追加术语表白名单（glossary）。
+
+---
+
+## 前端开发约定
+
+- **无构建步骤**：所有文件平铺在 `frontend/`，改完直接上传即可，无需 webpack/vite
+- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `1.5.4`），
+  否则浏览器会命中 30 天强缓存导致改动不生效；`app.js` 里 `import ... ?v=` 也要同步改
+- **模块加载**：`index.html` 用 `<script type="module">`，故必须通过 HTTP 访问，`file://` 直接打开会被 CORS 拦截
+- **本地联调**：`cd backend && SERVE_FRONTEND=1 python app.py`，浏览器访问 `http://127.0.0.1:10801`，
+  单进程同时提供页面与 API（未启动 llama-server 时自动进入离线预览模式）
+
+---
+
+## 常见问题（FAQ）
+
+**Q1. 部署完成打开网页，右上角状态红点 / 「服务端连接中断」**
+先看后端是否起来：`systemctl status hunyuan-web`。
+若是 502，多数是 socket 权限问题——Nginx 用户不在服务组内。检查
+`ls -l /run/hunyuan-web/hunyuan-web.sock`，应类似 `srwxrwx--- root www-data`。
+
+**Q2. 推理服务反复重启，日志报模型加载失败**
+`journalctl -u hunyuan-llama -n 50`。常见原因是模型文件不存在或下载不完整
+（`ls -lh models/` 看体积，Q4_K_M 约 1.1 GB）。重新下载：
+`wget -c -O models/Hy-MT2-1.8B-Q4_K_M.gguf "<直链>"`，然后 `sudo systemctl restart hunyuan-llama`。
+
+**Q3. 输出是一顿一顿的，不是逐字打字机效果**
+Nginx 的 `location /api/` 必须保留 `proxy_buffering off;`，否则 SSE 会被缓冲成整段返回。
+
+**Q4. 改了前端文件但页面没变化**
+强缓存所致。递增 `index.html` 中对应的 `?v=` 版本号（以及 `app.js` 内部 import 的版本号），
+然后 Ctrl+F5（macOS：Cmd+Shift+R）。
+
+**Q5. 词典模式下颜色 / 粗体不生效**
+词典渲染依赖模型输出 Markdown。若模型没按格式输出，前端会自动补词头、加粗词性、包裹音标；
+若仍无颜色，说明 `style.css` 未更新到最新版本，检查 `<link rel="stylesheet" href="style.css?v=...">` 是否已同步上传。
+
+**Q6. 想换成更大的 7B 模型**
+下载对应 GGUF 到 `models/`，把 systemd 中 `ExecStart` 的 `-m` 改成新文件路径，`daemon-reload` 后重启；
+或直接重跑部署脚本：`./scripts/deploy_debian_arm.sh --model models/你的模型.gguf`。
+
+**Q7. 端口被占用 / 想改端口**
+`LLAMA_PORT=10800` 定义在 `scripts/deploy_debian_arm.sh` 顶部；改完重跑脚本并同步 Nginx 反代目标即可。
+
+**Q8. 编译 llama-server 失败**
+确认磁盘 ≥ 3 GB、内存 ≥ 2 GB（`cmake --build` 阶段易 OOM）。内存紧张时降低并发：
+`cmake --build . -j2 --target llama-server`。
+
+---
+
+## 更新与卸载
+
+### 更新代码
+
+```bash
+cd /var/www/hunyuan-mt-oracle-arm
+git pull                       # 前端文件已平铺，直接覆盖即可
+sudo systemctl restart hunyuan-web        # 后端有改动时
+sudo systemctl restart hunyuan-llama      # 推理参数有改动时
+```
+
+### 完全卸载
+
+```bash
+sudo systemctl disable --now hunyuan-web.service hunyuan-llama.service
+sudo rm -f /etc/systemd/system/hunyuan-{web,llama}.service
+sudo systemctl daemon-reload
+sudo rm -rf /www/server/... # 若有 Nginx 站点：删除 sites-enabled 中的软链并 reload
+```
+
+---
+
+## 致谢与许可
+
+- 推理引擎：[llama.cpp](https://github.com/ggml-org/llama.cpp)（MIT License）
+- 翻译模型：[Tencent Hunyuan MT](https://github.com/Tencent-Hunyuan)（遵循模型自身的开源许可）
+- 界面视觉参考：[fancy-translator](https://github.com/daidr/fancy-translator)
+
+本项目代码以 MIT License 发布，模型权重与推理引擎遵循各自上游许可。
+使用前请确认你的部署场景符合模型许可条款。

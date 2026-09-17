@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
+  <link rel="icon" href="favicon.ico?v=1.5.4">
+  <link rel="stylesheet" href="style.css?v=1.5.4">
+</head>
+<body>
+
+  <!-- 顶部导航栏 -->
+  <header class="app-header">
+    <div class="brand-area">
+      <div class="brand-logo">
+        <img src="favicon.ico?v=1.5.4" alt="Hunyuan MT Translator" width="28" height="28">
+      </div>
+      <div>
+        <div style="display:flex;align-items:center;gap:0.5rem;">
+          <span class="brand-title">Hunyuan MT Translator</span>
+          <span class="brand-badge">ARM64 · NEON</span>
+        </div>
+        <div class="status-badge" style="margin-top:2px;">
+          <span class="status-dot" id="engineStatusDot"></span>
+          <span id="engineStatusText">正在探测混元引擎...</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button class="btn btn-sm" id="historyToggleBtn" title="查看翻译历史">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        <span>历史</span>
+        <span id="historyCountBadge" style="display:none;font-size:0.7rem;padding:0.05rem 0.35rem;border-radius:9999px;background:var(--primary);color:#fff;font-weight:600;margin-left:2px;">0</span>
+      </button>
+      <button class="btn btn-sm btn-icon" id="themeToggleBtn" title="切换深浅主题">🌙</button>
+      <button class="btn btn-sm btn-icon" id="settingsToggleBtn" title="设置与硬件监控">⚙️</button>
+    </div>
+  </header>
+
+  <!-- 主翻译工作台 -->
+  <main class="main-container">
+    <div class="translation-workspace">
+      
+      <!-- 原文输入卡片 (左卡片) -->
+      <section class="card-box f-ring">
+        <div class="card-toolbar-top">
+          <div class="toolbar-left">
+            <select class="select-styled" id="sourceLangSelect">
+              <option value="auto">🌐 自动检测语言</option>
+              <option value="en">English (英语)</option>
+              <option value="zh-Hans">简体中文</option>
+              <option value="zh-Hant">繁体中文</option>
+              <option value="ja">日本語 (日语)</option>
+              <option value="ko">한국어 (韩语)</option>
+              <option value="fr">Français (法语)</option>
+              <option value="de">Deutsch (德语)</option>
+              <option value="es">Español (西班牙语)</option>
+              <option value="ru">Русский (俄语)</option>
+            </select>
+
+            <!-- 模式切换下拉框 (三模合一) -->
+            <select class="select-styled mode-select" id="modeSelect" title="切换工作模式">
+              <option value="auto">✨ 自动模式 (查词/翻译智能感知)</option>
+              <option value="dictionary">📖 词典模式 (深度解析)</option>
+              <option value="translate">🌐 翻译模式 (纯净直译)</option>
+            </select>
+          </div>
+
+          <div class="toolbar-right">
+            <span class="speed-badge" id="charCount">0 字符</span>
+          </div>
+        </div>
+
+        <!-- 文本输入框 -->
+        <textarea 
+          class="input-textarea" 
+          id="sourceTextarea" 
+          placeholder="输入或粘贴文本 / 单词...（支持文献与 PDF 复制排版自动清洗，停顿 500ms 自动触发流式翻译）"
+        ></textarea>
+
+        <!-- 卡片底部工具栏 -->
+        <div class="card-toolbar-bottom">
+          <div class="toolbar-left">
+            <button class="btn btn-sm" id="cleanBtn" style="display:none;color:var(--accent-amber);" title="深度清洗连字符与异常换行">
+              🧹 清洗换行
+            </button>
+            <button class="btn btn-sm" id="clearBtn" style="display:none;color:#ef4444;" title="清空内容">
+              🗑️ 清空
+            </button>
+            <button class="btn btn-sm" id="pasteBtn" title="粘贴剪贴板内容">
+              📋 粘贴
+            </button>
+          </div>
+
+          <div class="toolbar-right">
+            <button class="btn btn-sm btn-icon" id="speakSourceBtn" title="语音朗读原文">🔊</button>
+            <button class="btn btn-sm" id="copySourceBtn" title="复制原文">📄 复制</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 居中浮动互换按钮 (fancy-translator 风格) -->
+      <button class="swap-center-btn" id="swapCenterBtn" title="对调语言与内容">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/>
+        </svg>
+      </button>
+
+      <!-- 译文展示卡片 (右卡片) -->
+      <section class="card-box f-ring">
+        <div class="card-toolbar-top">
+          <div class="toolbar-left">
+            <select class="select-styled" id="targetLangSelect">
+              <option value="zh-Hans">简体中文</option>
+              <option value="en">English (英语)</option>
+              <option value="zh-Hant">繁体中文</option>
+              <option value="ja">日本語 (日语)</option>
+              <option value="ko">한국어 (韩语)</option>
+              <option value="fr">Français (法语)</option>
+              <option value="de">Deutsch (德语)</option>
+              <option value="es">Español (西班牙语)</option>
+              <option value="ru">Русский (俄语)</option>
+            </select>
+
+            <span id="targetTitle" style="font-weight:600;font-size:0.95rem;">译文</span>
+            <span class="spin" id="loadingSpinner" style="display:none;color:var(--primary);">⏳</span>
+          </div>
+
+          <div class="toolbar-right">
+            <span class="speed-badge" id="translateSpeed"></span>
+          </div>
+        </div>
+
+        <!-- 译文输出区域 (支持流式打字与词典结构化渲染) -->
+        <div class="output-area" id="targetOutput">
+          <span class="output-placeholder">等待输入或翻译结果...</span>
+        </div>
+
+        <!-- 卡片底部工具栏 -->
+        <div class="card-toolbar-bottom">
+          <div class="toolbar-left"></div>
+          <div class="toolbar-right">
+            <button class="btn btn-sm btn-icon" id="speakTargetBtn" title="语音朗读译文">🔊</button>
+            <button class="btn btn-sm" id="copyTargetBtn" title="复制译文">📄 复制</button>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- 历史记录侧边抽屉 -->
+  <div class="drawer-backdrop">
+    <div class="drawer" id="historyDrawer">
+      <div class="drawer-header">
+        <div style="font-weight:700;font-size:1.1rem;">📜 翻译历史</div>
+        <div style="display:flex;gap:0.5rem;">
+          <button class="btn btn-sm" id="clearHistoryBtn" style="color:#ef4444;">清空</button>
+          <button class="btn btn-sm btn-icon" id="closeHistoryBtn">✕</button>
+        </div>
+      </div>
+      <div class="drawer-body" id="historyList">
+        <!-- 动态历史条目 -->
+      </div>
+    </div>
+  </div>
+
+  <!-- 四页设置面板模态框 -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-container">
+      <div class="modal-header">
+        <div style="font-weight:700;font-size:1.15rem;display:flex;align-items:center;gap:0.5rem;">
+          <span>⚙️ 设置与系统状态</span>
+        </div>
+        <button class="btn btn-sm btn-icon" id="closeSettingsBtn">✕</button>
+      </div>
+
+      <!-- 四页选项卡导航 -->
+      <div class="tabs-nav">
+        <button class="tab-btn active" data-tab="tab-output">📖 输出选项</button>
+        <button class="tab-btn" data-tab="tab-hardware">💻 基础与硬件</button>
+        <button class="tab-btn" data-tab="tab-logs">📜 引擎日志</button>
+        <button class="tab-btn" data-tab="tab-models">📥 模型管理</button>
+      </div>
+
+      <div class="modal-body">
+        
+        <!-- Tab 1: 📖 输出选项 -->
+        <div class="tab-pane" id="tab-output" style="display:flex;flex-direction:column;gap:1rem;">
+          <div class="setting-card">
+            <div style="font-weight:600;">📖 词典解析选项</div>
+            <div class="setting-row">
+              <label for="optDictPhonetics">输出英美音标 / 读音</label>
+              <input type="checkbox" id="optDictPhonetics">
+            </div>
+            <div class="setting-row">
+              <label for="optDictExamples">输出双语实用例句</label>
+              <input type="checkbox" id="optDictExamples">
+            </div>
+            <small style="color:var(--text-dim);">仅在自动模式（输入短词/短语）或词典模式下生效，默认仅输出纯净词性与释义。</small>
+          </div>
+
+          <div class="setting-card">
+            <div style="font-weight:600;">📝 翻译风格</div>
+            <div class="setting-row">
+              <label for="optTranslStyle">风格预设</label>
+              <select class="select-styled" id="optTranslStyle" style="min-width:180px;">
+                <option value="general">通用风格（日常 / 通用书面）</option>
+                <option value="academic">🎓 学术论文（术语严谨 · 客观书面）</option>
+              </select>
+            </div>
+            <small style="color:var(--text-dim);">学术论文风格：统一学科术语、保持客观非人称表述、完整保留引用标注/公式/变量名/图表编号，长难句按目标语学术规范调整语序但不增删原意。仅作用于翻译模式。</small>
+          </div>
+
+          <div class="setting-card">
+            <div style="font-weight:600;">🧹 自动化交互行为</div>
+            <div class="setting-row">
+              <label for="optAutoClean">自动清洗 PDF / 学术文献换行与断词</label>
+              <input type="checkbox" id="optAutoClean" checked>
+            </div>
+            <div class="setting-row">
+              <label for="optRealtime">⚡ 实时翻译 (键入停顿 500ms 自动流式触发)</label>
+              <input type="checkbox" id="optRealtime" checked>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <div style="font-weight:600;">💡 工作模式速查指引</div>
+            <div style="font-size:0.85rem;line-height:1.6;color:var(--text-muted);">
+              • <strong>自动模式</strong>：智能识别单字/短语，自动激活词典解析；长句/整段自动执行高精翻译。<br>
+              • <strong>词典模式</strong>：强制所有输入均按词典结构解析（音标、词性、细分义项）。<br>
+              • <strong>翻译模式</strong>：强制执行纯粹直译，输入单个词亦绝不追加任何多余说明。<br>
+              • <strong>翻译风格</strong>：选「学术论文」后，译文自动切换为术语统一、客观书面的学术语域，并保留引用/公式/图表编号（仅翻译模式生效）。
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: 💻 基础与硬件 (Debian 13 ARM) -->
+        <div class="tab-pane" id="tab-hardware" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="setting-card">
+            <div style="font-weight:600;">💻 本机系统与硬件诊断</div>
+            <div class="setting-row">
+              <span style="color:var(--text-muted);">处理器型号:</span>
+              <span id="hwCpuModel" style="font-weight:600;">读取中...</span>
+            </div>
+            <div class="setting-row">
+              <span style="color:var(--text-muted);">系统与架构:</span>
+              <span id="hwArch" style="font-weight:600;">ARM64 (aarch64)</span>
+            </div>
+            <div class="setting-row">
+              <span style="color:var(--text-muted);">指令集加速:</span>
+              <span id="hwNeon" style="color:var(--accent-teal);font-weight:600;">⚡ ARM NEON 硬件加速</span>
+            </div>
+            <div class="setting-row">
+              <span style="color:var(--text-muted);">系统逻辑核心:</span>
+              <span id="hwThreads" style="font-weight:600;">-</span>
+            </div>
+            <div class="setting-row">
+              <span style="color:var(--text-muted);">推理线程调节:</span>
+              <div style="display:flex;align-items:center;gap:0.6rem;">
+                <input type="range" id="threadSlider" min="1" max="4" value="1" style="width:140px;" title="调节 llama-server 推理线程数">
+                <span id="threadValue" style="font-weight:600;min-width:1.6rem;text-align:center;">-</span>
+                <button class="btn btn-sm btn-primary" id="applyThreadsBtn">应用</button>
+              </div>
+            </div>
+            <div class="setting-row" style="align-items:flex-start;">
+              <span style="color:var(--text-dim);font-size:0.8rem;" id="threadHint">线程配置读取中...</span>
+            </div>
+            <div class="setting-row">
+              <span style="color:var(--text-muted);">系统内存:</span>
+              <span id="hwMem" style="font-weight:600;">-</span>
+            </div>
+          </div>
+
+          <div class="setting-card" id="hwAdvice" style="background:rgba(2,132,199,0.06);border-color:rgba(2,132,199,0.3);">
+            正在评估最佳配置...
+          </div>
+        </div>
+
+        <!-- Tab 3: 📜 引擎日志 -->
+        <div class="tab-pane" id="tab-logs" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="terminal-console" id="consoleLogs">[System] Hunyuan MT Oracle ARM Web UI 已挂载...
+[ARM Engine] Debian 13 aarch64 环境适配检查通过.
+[Inference] llama-server 接口等待中 (http://127.0.0.1:10800)...
+[Ready] 浏览器端学术文献 PDF 深度文本清洗模块就绪.
+          </div>
+        </div>
+
+        <!-- Tab 4: 📥 模型管理 -->
+        <div class="tab-pane" id="tab-models" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="setting-card">
+            <div style="font-weight:600;">🌐 手动输入模型下载网址 (GGUF 直链)</div>
+            <div style="display:flex;gap:0.5rem;">
+              <input type="text" class="select-styled" id="modelUrlInput" placeholder="https://.../Hy-MT2-1.8B-Q4_K_M.gguf" style="flex:1;">
+              <button class="btn btn-primary" id="startDownloadBtn">开始下载</button>
+            </div>
+            <small style="color:var(--text-dim);">支持 ModelScope / HuggingFace 等社区的混元大模型 GGUF 直链。</small>
+          </div>
+
+          <div class="setting-card">
+            <div style="font-weight:600;">📂 本地已装载模型</div>
+            <div id="modelList" style="font-size:0.875rem;color:var(--text-muted);">
+              • Hy-MT2-1.8B-Q4_K_M.gguf (推荐标准版 · 1.05 GB)
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="app.js?v=1.5.4"></script>
+</body>
+</html>
