@@ -330,20 +330,57 @@ sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d your-domain.com
 ```
 
-### 加访问密码（可选）
+### 加访问密码（可选，HTTP 401 Basic Auth）
 
-在 `server` 块内加一行（`/api/` 也会被一并保护；前端请求同源，浏览器登录一次后自动携带凭据）：
+**只在 `server` 块里加两行**，其它地方（尤其是 `location /api/` 反代块）**不需要、也不要**再写任何认证指令：
 
 ```nginx
-auth_basic "Authorization";
-auth_basic_user_file /etc/nginx/.htpasswd;
+server {
+    listen 443 ssl;
+    server_name your-domain.com;
+    root /var/www/hunyuan-mt-oracle-arm/frontend;
 
-# 生成密码文件：
-# sudo apt install -y apache2-utils && sudo htpasswd -c /etc/nginx/.htpasswd <用户名>
+    # ↓↓↓ 就加这两行，作用域覆盖本 server 下所有 location，包含 /api/
+    auth_basic "Authorization";
+    auth_basic_user_file /etc/nginx/.htpasswd;
+    # ↑↑↑
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        # 只写反代，禁止在这里加 auth_basic / satisfy 等认证配置
+        proxy_pass http://unix:/run/hunyuan-web/hunyuan-web.sock;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_buffering off;          # SSE 必须保持关闭缓冲
+        proxy_read_timeout 600s;
+    }
+}
 ```
 
-> ⚠️ 请勿用 `https://用户:密码@域名/` 这种内嵌凭据的地址访问：浏览器规范禁止 `fetch` 使用带 userinfo 的 URL。
-> 本项目前端已用 `location.origin` 拼接 API 地址规避该问题，但仍建议直接在弹窗中登录。
+生成密码文件（Debian）：
+
+```bash
+sudo apt install -y apache2-utils
+sudo htpasswd -c /etc/nginx/.htpasswd <用户名>
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+宝塔面板用户：进「网站 → 你的站点 → 配置文件」，把这两行加到 `server { }` 里即可（密码文件路径按面板实际填写，例如 `/www/server/pass/你的域名.pass`）。
+
+#### 为什么认证写在 server 级就能保护 API
+
+1. `auth_basic` 是**继承性指令**：写在 `server` 块，其下所有 `location`（含 `location /api/`）自动生效，无需重复配置；
+2. 浏览器通过页面登录后会把这个域的凭据放进**认证缓存**，此后同源的所有 `fetch`（包括 SSE 的 `/api/translate`）都会自动带上 `Authorization: Basic ...`；
+3. 若真的需要"内网免密、外网要密"这类例外，那属于**访问控制**需求，应放在 `location /api/` 内用 `allow / deny` 表达，而**不是**重复添加 `auth_basic`。
+
+> ⚠️ 两点提醒：
+> 1. 请勿用 `https://用户:密码@域名/` 这种内嵌凭据的地址访问——浏览器规范禁止 `fetch` 使用含 userinfo 的 URL。
+>    本项目前端已用 `location.origin` 拼接 API 地址规避该问题，但仍建议直接在导航弹窗中登录。
+> 2. 401 认证**不会**对 `fetch` 弹出登录框（弹窗只发生在导航请求上）。若看到"服务端连接中断"，先刷新页面并在弹窗里登录一次即可。
 
 ### 权限提示
 
@@ -476,6 +513,17 @@ Nginx 的 `location /api/` 必须保留 `proxy_buffering off;`，否则 SSE 会�
 **Q8. 编译 llama-server 失败**
 确认磁盘 ≥ 3 GB、内存 ≥ 2 GB（`cmake --build` 阶段易 OOM）。内存紧张时降低并发：
 `cmake --build . -j2 --target llama-server`。
+
+**Q9. 加了 401 密码后，页面能打开但翻译一直转圈 / 提示服务异常**
+按下面顺序排查：
+
+1. `auth_basic` 是否只写在 `server` 块（**不要**写进 `location /api/`），写错位置会出现前端拿到 401 却没有登录框的状态；
+2. 是否已经在**页面弹出的登录框**里登录过一次——401 不会对 `fetch` 弹框，只有导航请求才会弹；
+3. 用带凭据的命令行自测，确认后端本身正常：
+   ```bash
+   curl -u 用户名:密码 https://your-domain.com/api/status
+   ```
+4. 若是通过 `https://用户:密码@域名/` 访问的页面，请改成直接访问域名并在弹窗登录（内嵌凭据会让 `fetch` 直接抛错）。
 
 ---
 
