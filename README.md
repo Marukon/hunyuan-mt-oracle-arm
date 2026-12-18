@@ -489,7 +489,7 @@ curl -N -X POST http://your-domain.com/api/translate \
 ## 前端开发约定
 
 - **无构建步骤**：所有文件平铺在 `frontend/`，改完直接上传即可，无需 webpack/vite
-- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.6.5`），
+- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.6.6`），
   否则浏览器会命中 30 天强缓存导致改动不生效；`app.js` 里 `import ... ?v=` 也要同步改
 - **模块加载**：`index.html` 用 `<script type="module">`，故必须通过 HTTP 访问，`file://` 直接打开会被 CORS 拦截
 - **本地联调**：`cd backend && SERVE_FRONTEND=1 python app.py`，浏览器访问 `http://127.0.0.1:10801`，

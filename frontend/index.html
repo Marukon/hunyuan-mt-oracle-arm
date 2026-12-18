@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=2.6.5">
-  <link rel="stylesheet" href="style.css?v=2.6.5">
+  <link rel="icon" href="favicon.ico?v=2.6.6">
+  <link rel="stylesheet" href="style.css?v=2.6.6">
 </head>
 <body>
 
@@ -13,7 +13,7 @@
   <header class="app-header">
     <div class="brand-area">
       <div class="brand-logo">
-        <img src="favicon.ico?v=2.6.5" alt="Hunyuan MT Translator" width="38" height="38">
+        <img src="favicon.ico?v=2.6.6" alt="Hunyuan MT Translator" width="38" height="38">
       </div>
       <div>
         <div style="display:flex;align-items:center;gap:0.5rem;">
@@ -130,7 +130,7 @@
             </select>
 
             <span id="targetTitle" style="display:none;font-weight:600;font-size:0.9rem;"></span>
-            <span class="loading-wave" id="loadingSpinner" aria-hidden="true" style="display:none;"><span></span><span></span><span></span></span>
+            <svg class="spin-slow" id="loadingSpinner" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" style="display:none;"><circle cx="12" cy="12" r="9" stroke-width="2" opacity="0.18"/><path d="M12 3a9 9 0 0 1 9 9" stroke-width="2" stroke-linecap="round"/></svg>
           </div>
 
           <div class="toolbar-right">
@@ -430,6 +430,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.6.5"></script>
+  <script type="module" src="app.js?v=2.6.6"></script>
 </body>
 </html>
