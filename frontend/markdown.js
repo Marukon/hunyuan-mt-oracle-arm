@@ -39,8 +39,21 @@ function renderInline(text) {
  *   2. 裸词性（n. / vt. / 名词 / 动词 …）自动加粗 → 触发词性胶囊配色
  *   3. 裸音标（/ˈæpl/）自动包成行内代码 → 触发音标配色
  */
-function normalizeDictionary(text, word) {
-  const lines = text.split('\n');
+function normalizeDictionary(text, word, options = {}) {
+  const showPhonetics = options.showPhonetics !== false;
+  const showExamples = options.showExamples !== false;
+  let lines = text.split('\n');
+
+  if (!showPhonetics) {
+    const phoneticLineRe = /^\s*(?:[-*•]\s*)?(?:\*\*(?:英|美|音标|读音|IPA|UK|US)[^*]*\*\*\s*[:：]?\s*)?(?:(?:音标|读音|IPA|Phonetics?)\s*[:：]\s*)?(?:\[(?:英|美|UK|US)\]\s*)?`?\/[^/\n]{1,40}\/`?(?:\s*(?:·|,|;)?\s*(?:\[(?:英|美|UK|US)\]\s*)?`?\/[^/\n]{1,40}\/`?)*\s*$/i;
+    const labelPhoneticRe = /^\s*(?:[-*•]\s*)?(?:英|美|英式|美式)?(?:音标|读音|IPA|Phonetics?)\s*[:：]\s*.+$/i;
+    lines = lines.filter((line) => !phoneticLineRe.test(line) && !labelPhoneticRe.test(line));
+  }
+
+  if (!showExamples) {
+    const exampleHeaderRe = /^\s*\*{0,2}(?:实用例句|双语例句|例句)\*{0,2}\s*[:：]?\s*$/;
+    lines = lines.filter((line) => !/^\s*>/.test(line) && !exampleHeaderRe.test(line));
+  }
 
   // 1) 保证有词头标题
   if (word) {
@@ -76,8 +89,10 @@ function normalizeDictionary(text, word) {
       /(^|[\s>•*\-–—])((?:名词|动词|形容词|副词|介词|代词|连词|数词|量词|助词|叹词|短语|词组))(?=[\s：:（(])/g,
       '$1**$2**'
     );
-    // 裸音标 /ˈæpl/ → 行内代码
-    l = l.replace(/(^|\s)(\/[^/\n]{1,40}\/)(?=\s|$|\[|（|\()/g, '$1`$2`');
+    // 裸音标 /ˈæpl/ → 行内代码（仅在开启音标时启用）
+    if (showPhonetics) {
+      l = l.replace(/(^|\s)(\/[^/\n]{1,40}\/)(?=\s|$|\[|（|\()/g, '$1`$2`');
+    }
     return l;
   }).join('\n');
 }
@@ -85,7 +100,7 @@ function normalizeDictionary(text, word) {
 export function renderMarkdown(src, options = {}) {
   if (!src) return '';
   const raw = String(src).replace(/\r\n?/g, '\n');
-  const lines = (options.word ? normalizeDictionary(raw, options.word) : raw).split('\n');
+  const lines = (options.word ? normalizeDictionary(raw, options.word, options) : raw).split('\n');
 
   const out = [];
   let inCode = false;

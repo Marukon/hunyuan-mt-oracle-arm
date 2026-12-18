@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=2.5.0">
-  <link rel="stylesheet" href="style.css?v=2.5.0">
+  <link rel="icon" href="favicon.ico?v=2.6.0">
+  <link rel="stylesheet" href="style.css?v=2.6.0">
 </head>
 <body>
 
@@ -13,7 +13,7 @@
   <header class="app-header">
     <div class="brand-area">
       <div class="brand-logo">
-        <img src="favicon.ico?v=2.5.0" alt="Hunyuan MT Translator" width="38" height="38">
+        <img src="favicon.ico?v=2.6.0" alt="Hunyuan MT Translator" width="38" height="38">
       </div>
       <div>
         <div style="display:flex;align-items:center;gap:0.5rem;">
@@ -30,7 +30,7 @@
     <div class="header-actions">
       <div class="model-switcher" title="切换本地推理模型">
         <span class="model-switcher-label">模型</span>
-        <select class="select-styled model-switcher-select" id="mainModelSelect" aria-label="选择推理模型">
+        <select class="model-switcher-select" id="mainModelSelect" aria-label="选择推理模型">
           <option value="">正在读取模型列表...</option>
         </select>
       </div>
@@ -124,12 +124,13 @@
         <div class="card-toolbar-top">
           <div class="toolbar-left">
             <select class="select-styled" id="targetLangSelect" aria-label="目标语言">
+              <option value="smart">✨ 智能选择（中→英 / 外→中）</option>
               <option value="zh-Hans">简体中文</option>
               <option value="en">English (英语)</option>
             </select>
 
             <span id="targetTitle" style="font-weight:600;font-size:0.9rem;">译文</span>
-            <svg class="spin" id="loadingSpinner" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="display:none;color:var(--primary);"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+            <span class="loading-wave" id="loadingSpinner" aria-hidden="true" style="display:none;"><span></span><span></span><span></span></span>
           </div>
 
           <div class="toolbar-right">
@@ -424,6 +425,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.5.0"></script>
+  <script type="module" src="app.js?v=2.6.0"></script>
 </body>
 </html>

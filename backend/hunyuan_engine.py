@@ -374,8 +374,8 @@ class HunyuanEngine:
         if '\n' in clean or '\r' in clean:
             return False
 
-        # 包含句子终止标点符号
-        if any(ch in clean for ch in '。！？!?;；'):
+        # 包含句子或从句标点符号（含逗号、顿号、冒号、引号、括号、句末标点等）不按单词词典处理
+        if any(ch in clean for ch in '，,、：:。！？!?;；~～""“”《》()（）'):
             return False
 
         # 长度超过 50 个字符不按查词处理
@@ -445,28 +445,32 @@ class HunyuanEngine:
             else:
                 resolved_mode = "translate"
 
-        # ---------- 词典模式 (固定前缀置前以复用 llama-server KV cache) ----------
+        # ---------- 词典模式 (使用目标词 {text} 锚定词头，禁止使用虚构示例词) ----------
         if resolved_mode == "dictionary":
-            prompt = (
-                "你是权威双语词典。请严格按 Markdown 格式解析给出的词语："
-                "第一行必须是二级标题「## <词语>」，"
-                "随后每条义项单独一行、以「- **词性** 」开头（词性必须用 ** 加粗），"
-                f"再给出该词性下的常用{tgt_name}释义。"
-            )
+            rules = [
+                f"第一行必须是二级标题「## {text}」",
+                f"随后每条义项单独一行、以「- **词性** 」开头（词性必须用 ** 加粗），再给出「{text}」的常用{tgt_name}释义",
+            ]
+            format_lines = [f"## {text}"]
             if show_phonetics:
-                prompt += "标题下面一行给出音标，必须用反引号包裹，如 `/ˈæpl/`。"
+                rules.append("标题下面一行给出音标并用反引号包裹")
+                format_lines.append("`/音标/`")
+            else:
+                rules.append("严禁输出音标或读音")
+
+            format_lines.append(f"- **词性.** {tgt_name}释义")
+
             if show_examples:
-                prompt += "最后用引用块（每行以 > 开头）附 1-2 条双语例句。"
-            prompt += (
-                "严格参照下面的格式，只输出词典内容本身，"
-                "不要输出任何解释、前言或后记：\n"
-                "## apple\n"
-                "`/ˈæpl/`\n"
-                f"- **n.** {tgt_name}释义一\n"
-                f"- **v.** {tgt_name}释义二\n"
-                "> 例句原文\n"
-                "> 例句译文\n\n"
-                f"待解析词语：\n{text}"
+                rules.append("最后用引用块（每行以 > 开头）附 1-2 条双语例句")
+                format_lines.extend(["> 例句原文", "> 例句译文"])
+            else:
+                rules.append("严禁输出例句")
+
+            prompt = (
+                f"你是权威双语词典。请解析词语「{text}」：\n"
+                + "；".join(rules)
+                + "。\n严格按以下骨架输出，不要输出任何额外解释、前言或后记：\n"
+                + "\n".join(format_lines)
             )
             return prompt, resolved_mode
 
@@ -573,6 +577,7 @@ class HunyuanEngine:
             glossary=glossary,
             context=context
         )
+        effective_target = resolve_target_lang(text.strip(), source_lang, target_lang)
 
         if not self.detected_model:
             await self.refresh_loaded_model()
@@ -582,8 +587,8 @@ class HunyuanEngine:
                 "temperature": 0.3,
                 "top_p": 0.85,
                 "top_k": 20,
-                "repeat_penalty": 1.05,
-                "max_tokens": 2048,
+                "repeat_penalty": 1.0,
+                "max_tokens": 1024,
             }
         else:
             defaults = self.get_recommended_sampling(self.detected_model)
@@ -617,8 +622,8 @@ class HunyuanEngine:
             url = f"{self.llama_server_url}/v1/chat/completions"
             async with self.client.stream("POST", url, json=payload) as response:
                 if response.status_code == 200:
-                    # 首先告知前端当前生效的模式
-                    yield {"mode": resolved_mode, "delta": "", "is_start": True}
+                    # 首先告知前端当前生效的模式与实际目标语种
+                    yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}
 
                     async for line in response.aiter_lines():
                         if not line:
@@ -647,7 +652,7 @@ class HunyuanEngine:
             pass
 
         # 降级处理：模拟混元流式响应 (方便无本地模型环境时的交互体验与调试)
-        yield {"mode": resolved_mode, "delta": "", "is_start": True}
+        yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}
 
         if resolved_mode == "dictionary":
             mock_res = f"## {text}\n\n"

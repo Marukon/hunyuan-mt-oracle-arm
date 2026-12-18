@@ -191,12 +191,9 @@ def get_debian_arm_recommendations(
     if mem_info["total_mb"] >= 16384:
         recommended_ctx = 8192
         model_tier = "可顺畅装载 Hy-MT3-1.8B / Hy-MT3-7B（24GB 内存亦可运行 Hy-MT3-30B-A3B Q4_K_M）"
-    elif mem_info["total_mb"] >= 7500:
-        recommended_ctx = 8192
-        model_tier = "12GB/8GB 内存可流畅运行 Hy-MT3-1.8B-Q4_K_M（日常推荐）、Q8_0（效果好但慢）及 7B-Q4_K_M（高精度但慢）"
     elif mem_info["total_mb"] >= 3500:
         recommended_ctx = 4096
-        model_tier = "推荐运行 Hy-MT3-1.8B-Q4_K_M (模型体积约 1.26 GB)"
+        model_tier = "推荐日常使用 Hy-MT3-1.8B-Q4_K_M（约 1.26 GB，响应最快）；12GB 内存建议 -c 4096 或 2048 降低 KV 缓存开销"
     else:
         recommended_ctx = 2048
         model_tier = "推荐运行 Hy-MT3-1.8B-Q4_K_M 或开启 AngelSlim 极端量化"

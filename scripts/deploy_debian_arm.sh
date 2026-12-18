@@ -271,7 +271,7 @@ else
 fi
 
 TOTAL_MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 4096)
-if [ "$TOTAL_MEM_MB" -ge 7500 ]; then
+if [ "$TOTAL_MEM_MB" -ge 16000 ]; then
     REC_CTX=8192
 elif [ "$TOTAL_MEM_MB" -ge 3500 ]; then
     REC_CTX=4096
@@ -331,6 +331,22 @@ fi
 echo -e "${BLUE}==> [7/7] 写入 systemd 服务文件...${NC}"
 echo -e "${GREEN}[✔] 上下文窗口大小：-c ${FINAL_CTX} · 活跃模型：$(basename "$MODEL_FILE")${NC}"
 
+LLAMA_HELP="$("$LLAMA_BIN" --help 2>&1 || true)"
+LLAMA_EXTRA_ARGS=""
+if printf '%s' "$LLAMA_HELP" | grep -q -- '--parallel'; then
+    LLAMA_EXTRA_ARGS="$LLAMA_EXTRA_ARGS -np 1"
+fi
+if printf '%s' "$LLAMA_HELP" | grep -q -- '--cache-ram'; then
+    LLAMA_EXTRA_ARGS="$LLAMA_EXTRA_ARGS --cache-ram 512"
+fi
+if printf '%s' "$LLAMA_HELP" | grep -q -- '--flash-attn'; then
+    if printf '%s' "$LLAMA_HELP" | grep -A1 -- '--flash-attn' | grep -qiE 'on.*off|auto'; then
+        LLAMA_EXTRA_ARGS="$LLAMA_EXTRA_ARGS -fa on"
+    else
+        LLAMA_EXTRA_ARGS="$LLAMA_EXTRA_ARGS -fa"
+    fi
+fi
+
 # 推理引擎（llama-server，仅监听内网 10800；参数全部从 llama_env.conf 读取以支持网页端永久切换）
 sudo tee /etc/systemd/system/hunyuan-llama.service > /dev/null <<EOF
 [Unit]
@@ -345,7 +361,7 @@ Environment=LLAMA_THREADS=$FINAL_THREADS
 Environment=LLAMA_CTX=$FINAL_CTX
 Environment=LLAMA_MODEL=$MODEL_FILE
 EnvironmentFile=$LLAMA_ENV_FILE
-ExecStart=$LLAMA_BIN -m \${LLAMA_MODEL} --port $LLAMA_PORT --host 127.0.0.1 -c \${LLAMA_CTX} -np 1 --cache-ram 512 -b 512 -ub 256 --jinja -t \${LLAMA_THREADS}
+ExecStart=$LLAMA_BIN -m \${LLAMA_MODEL} --port $LLAMA_PORT --host 127.0.0.1 -c \${LLAMA_CTX}${LLAMA_EXTRA_ARGS} -b 512 -ub 256 --jinja -t \${LLAMA_THREADS}
 Restart=on-failure
 RestartSec=5
 

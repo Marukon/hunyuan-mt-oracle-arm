@@ -145,7 +145,7 @@ LLAMA_SERVICE_FILE = f"/etc/systemd/system/{LLAMA_SERVICE}"
 
 DEFAULT_USER_SETTINGS: Dict[str, Any] = {
     "source_lang": "auto",
-    "target_lang": "zh-Hans",
+    "target_lang": "smart",
     "mode": "auto",
     "transl_style": "general",
     "dict_phonetics": False,

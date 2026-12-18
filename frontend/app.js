@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.5.0';
-import { renderMarkdown } from './markdown.js?v=2.5.0';
+import { cleanPdfText } from './text_cleaner.js?v=2.6.0';
+import { renderMarkdown } from './markdown.js?v=2.6.0';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -134,7 +134,7 @@ const HYMT3_LANGUAGE_GROUPS = [
 function populateLanguageSelects() {
   if (!DOM.sourceLangSelect || !DOM.targetLangSelect) return;
 
-  const targetFrag = document.createDocumentFragment();
+  const groupsFrag = document.createDocumentFragment();
   for (const group of HYMT3_LANGUAGE_GROUPS) {
     const og = document.createElement('optgroup');
     og.label = group.label;
@@ -144,7 +144,7 @@ function populateLanguageSelects() {
       el.textContent = opt.label;
       og.appendChild(el);
     }
-    targetFrag.appendChild(og);
+    groupsFrag.appendChild(og);
   }
 
   const sourceFrag = document.createDocumentFragment();
@@ -152,7 +152,14 @@ function populateLanguageSelects() {
   autoOpt.value = 'auto';
   autoOpt.textContent = '🌐 自动检测语言';
   sourceFrag.appendChild(autoOpt);
-  sourceFrag.appendChild(targetFrag.cloneNode(true));
+  sourceFrag.appendChild(groupsFrag.cloneNode(true));
+
+  const targetFrag = document.createDocumentFragment();
+  const smartOpt = document.createElement('option');
+  smartOpt.value = 'smart';
+  smartOpt.textContent = '✨ 智能选择（中→英 / 外→中）';
+  targetFrag.appendChild(smartOpt);
+  targetFrag.appendChild(groupsFrag);
 
   DOM.sourceLangSelect.replaceChildren(sourceFrag);
   DOM.targetLangSelect.replaceChildren(targetFrag);
@@ -163,7 +170,8 @@ const STATE = {
   sourceText: '',
   targetText: '',
   sourceLang: 'auto',
-  targetLang: 'zh-Hans',
+  targetLang: 'smart',
+  resolvedTargetLang: '',
   mode: 'auto', // 'auto' | 'dictionary' | 'translate'
   autoClean: true,
   realtime: true,
@@ -445,7 +453,7 @@ function isDictionaryCandidate(text) {
   if (!text) return false;
   const clean = text.trim();
   if (!clean || clean.length > 50 || clean.includes('\n') || clean.includes('\r')) return false;
-  if (/[.。!?！？;；]$/.test(clean)) return false;
+  if (/[，,、：:。！？!?;；~～""“”《》()（）]/.test(clean) || /\.$/.test(clean)) return false;
 
   const words = clean.match(/[a-zA-Z0-9'-]+/g) || [];
   const cjkChars = clean.match(/[\u4e00-\u9fff]/g) || [];
@@ -482,10 +490,15 @@ function scheduleTranslate(immediate = false) {
     STATE.abortController = null;
   }
 
-  const delay = immediate ? 0 : 500;
-  debounceTimer = setTimeout(() => {
+  if (immediate) {
     executeStreamTranslate();
-  }, delay);
+    return;
+  }
+
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null;
+    executeStreamTranslate();
+  }, 350);
 }
 
 async function executeStreamTranslate() {
@@ -504,17 +517,41 @@ async function executeStreamTranslate() {
   DOM.loadingSpinner.style.display = 'inline-block';
   DOM.targetOutput.textContent = '';
   DOM.targetOutput.classList.remove('md-content');
-  DOM.translateSpeed.textContent = '正在连接混元推理引擎...';
 
   STATE.abortController = new AbortController();
 
   const startTime = performance.now();
   let receivedText = '';
   let resolvedMode = STATE.mode === 'dictionary' ? 'dictionary' : 'translate';
+  let resolvedTargetLang = STATE.targetLang;
   let lastNotifiedMode = '';
   let renderFrameId = 0;
-  let pendingSpeedText = '';
   let textNode = null;
+  let elapsedTimer = null;
+
+  const formatElapsedLabel = (ms, chars, completed = false) => {
+    const timeText = ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${Math.round(ms)} ms`;
+    if (completed) {
+      if (chars <= 0) return `完成 · ${timeText}`;
+      const avgSpeed = (chars / Math.max(0.05, ms / 1000)).toFixed(1);
+      return `完成 · ${timeText} · ${avgSpeed} 字/秒`;
+    }
+    if (chars <= 0) {
+      return `${(ms / 1000).toFixed(1)} s`;
+    }
+    const speed = (chars / Math.max(0.05, ms / 1000)).toFixed(1);
+    return `${timeText} · ${speed} 字/秒`;
+  };
+
+  DOM.translateSpeed.textContent = '0.0 s';
+  elapsedTimer = setInterval(() => {
+    if (STATE.activeSessionId !== sessionId) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+      return;
+    }
+    DOM.translateSpeed.textContent = formatElapsedLabel(performance.now() - startTime, receivedText.length, false);
+  }, 100);
 
   const flushRender = () => {
     renderFrameId = 0;
@@ -522,7 +559,11 @@ async function executeStreamTranslate() {
 
     if (resolvedMode === 'dictionary') {
       DOM.targetOutput.classList.add('md-content');
-      DOM.targetOutput.innerHTML = renderMarkdown(receivedText, { word: text });
+      DOM.targetOutput.innerHTML = renderMarkdown(receivedText, {
+        word: text,
+        showPhonetics: STATE.dictPhonetics,
+        showExamples: STATE.dictExamples
+      });
       textNode = null;
     } else {
       DOM.targetOutput.classList.remove('md-content');
@@ -534,8 +575,8 @@ async function executeStreamTranslate() {
       }
     }
 
-    if (pendingSpeedText) {
-      DOM.translateSpeed.textContent = pendingSpeedText;
+    if (receivedText.length > 0) {
+      DOM.translateSpeed.textContent = formatElapsedLabel(performance.now() - startTime, receivedText.length, false);
     }
   };
 
@@ -592,28 +633,22 @@ async function executeStreamTranslate() {
         try {
           const chunk = JSON.parse(jsonStr);
 
+          if (chunk.target_lang) {
+            resolvedTargetLang = chunk.target_lang;
+            STATE.resolvedTargetLang = chunk.target_lang;
+          }
+
           if (chunk.mode && chunk.mode !== lastNotifiedMode) {
             resolvedMode = chunk.mode;
             lastNotifiedMode = chunk.mode;
             updateModeUI(chunk.mode);
           }
 
-          let needsFrame = false;
           if (chunk.delta) {
             receivedText += chunk.delta;
-            needsFrame = true;
-          }
-
-          if (chunk.elapsed_ms) {
-            const chars = receivedText.length;
-            const sec = (chunk.elapsed_ms / 1000).toFixed(2);
-            const speed = sec > 0 ? (chars / sec).toFixed(1) : 0;
-            pendingSpeedText = `${chunk.elapsed_ms} ms · ${speed} 字/秒`;
-            needsFrame = true;
-          }
-
-          if (needsFrame && !renderFrameId) {
-            renderFrameId = requestAnimationFrame(flushRender);
+            if (!renderFrameId) {
+              renderFrameId = requestAnimationFrame(flushRender);
+            }
           }
 
           if (chunk.done) {
@@ -633,9 +668,8 @@ async function executeStreamTranslate() {
 
     if (STATE.activeSessionId === sessionId) {
       STATE.targetText = receivedText;
-      const totalElapsed = (performance.now() - startTime).toFixed(0);
-      DOM.translateSpeed.textContent = `完成 · 耗时 ${totalElapsed} ms`;
-      addHistoryItem(text, receivedText, STATE.sourceLang, STATE.targetLang);
+      DOM.translateSpeed.textContent = formatElapsedLabel(performance.now() - startTime, receivedText.length, true);
+      addHistoryItem(text, receivedText, STATE.sourceLang, resolvedTargetLang);
     }
   } catch (err) {
     if (err.name === 'AbortError') {
@@ -649,6 +683,10 @@ async function executeStreamTranslate() {
       DOM.translateSpeed.textContent = '发生错误';
     }
   } finally {
+    if (elapsedTimer) {
+      clearInterval(elapsedTimer);
+      elapsedTimer = null;
+    }
     if (STATE.activeSessionId === sessionId) {
       STATE.isTranslating = false;
       DOM.loadingSpinner.style.display = 'none';
@@ -808,8 +846,10 @@ function handleSwap() {
   // 对调语言
   const oldSrcLang = STATE.sourceLang;
   const oldTgtLang = STATE.targetLang;
-  STATE.sourceLang = oldTgtLang === 'auto' ? 'zh-Hans' : oldTgtLang;
-  STATE.targetLang = oldSrcLang === 'auto' ? 'en' : oldSrcLang;
+  STATE.sourceLang = (oldTgtLang === 'auto' || oldTgtLang === 'smart') ? 'auto' : oldTgtLang;
+  STATE.targetLang = oldSrcLang === 'auto'
+    ? (oldTgtLang === 'smart' ? 'smart' : 'en')
+    : oldSrcLang;
   DOM.sourceLangSelect.value = STATE.sourceLang;
   DOM.targetLangSelect.value = STATE.targetLang;
 
@@ -848,7 +888,7 @@ function speakText(text, lang) {
     'it': 'it-IT',
     'ar': 'ar-SA'
   };
-  if (lang && lang !== 'auto') {
+  if (lang && lang !== 'auto' && lang !== 'smart') {
     utterance.lang = ttsMap[lang] || lang;
   }
   window.speechSynthesis.speak(utterance);
@@ -1471,19 +1511,25 @@ export function initApp() {
     }
   });
 
-  // 输入监听与防抖
+  // 输入监听与防抖（粘贴立即触发，键入轻量防抖）
+  let justPasted = false;
   DOM.sourceTextarea.addEventListener('input', (e) => {
+    const immediate = justPasted;
+    justPasted = false;
     STATE.sourceText = e.target.value;
     updateCharCount();
     updateModeUI();
     if (STATE.realtime) {
-      scheduleTranslate();
+      scheduleTranslate(immediate);
     }
   });
 
   // 粘贴监听 (学术级 PDF 清洗)
   DOM.sourceTextarea.addEventListener('paste', (e) => {
-    if (!STATE.autoClean) return;
+    if (!STATE.autoClean) {
+      justPasted = true;
+      return;
+    }
     const pasted = e.clipboardData?.getData('text');
     if (!pasted) return;
 
@@ -1500,7 +1546,7 @@ export function initApp() {
     updateCharCount();
     updateModeUI();
     if (STATE.realtime) {
-      scheduleTranslate();
+      scheduleTranslate(true);
     }
   });
 
@@ -1580,7 +1626,10 @@ export function initApp() {
 
   // 朗读按钮
   DOM.speakSourceBtn.addEventListener('click', () => speakText(STATE.sourceText, STATE.sourceLang));
-  DOM.speakTargetBtn.addEventListener('click', () => speakText(STATE.targetText, STATE.targetLang));
+  DOM.speakTargetBtn.addEventListener('click', () => {
+    const ttsLang = STATE.targetLang === 'smart' ? (STATE.resolvedTargetLang || 'auto') : STATE.targetLang;
+    speakText(STATE.targetText, ttsLang);
+  });
 
   // 主题切换
   DOM.themeToggleBtn.addEventListener('click', () => {
