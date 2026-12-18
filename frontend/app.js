@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.6.2';
-import { renderMarkdown } from './markdown.js?v=2.6.2';
+import { cleanPdfText } from './text_cleaner.js?v=2.6.3';
+import { renderMarkdown } from './markdown.js?v=2.6.3';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [

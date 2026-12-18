@@ -969,39 +969,44 @@ input.select-styled {
   white-space: pre-wrap;
 }
 
-/* 平稳静谧的生成状态标签（无闪烁、无急促动画） */
-.loading-pill {
+/* 舒缓波形加载指示（保持恒定透明度无闪烁，3.2s 慢速柔和起伏） */
+.loading-wave {
   display: inline-block;
-  padding: 0.14rem 0.55rem;
-  border-radius: 9999px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--primary);
-  background: linear-gradient(
-    90deg,
-    var(--primary-light) 0%,
-    rgba(2, 132, 199, 0.22) 50%,
-    var(--primary-light) 100%
-  );
-  background-size: 220% 100%;
-  animation: gentleShimmer 3.4s ease-in-out infinite;
+  height: 14px;
+  line-height: 14px;
+  font-size: 0;
   vertical-align: middle;
 }
 
-[data-theme="dark"] .loading-pill {
-  background: linear-gradient(
-    90deg,
-    var(--primary-light) 0%,
-    rgba(56, 189, 248, 0.26) 50%,
-    var(--primary-light) 100%
-  );
-  background-size: 220% 100%;
+.loading-wave span {
+  display: inline-block;
+  width: 2.5px;
+  height: 11px;
+  margin-right: 3px;
+  border-radius: 999px;
+  background: var(--primary);
+  opacity: 0.72;
+  vertical-align: middle;
+  transform-origin: center;
+  animation: waveBar 3.2s ease-in-out infinite;
 }
 
-@keyframes gentleShimmer {
-  0% { background-position: 100% 0; }
-  100% { background-position: -100% 0; }
+.loading-wave span:nth-child(2) {
+  animation-delay: 0.55s;
+}
+
+.loading-wave span:nth-child(3) {
+  margin-right: 0;
+  animation-delay: 1.1s;
+}
+
+@keyframes waveBar {
+  0%, 100% {
+    transform: scaleY(0.48);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 
 /* 模型管理与下载面板现代化卡片 */
