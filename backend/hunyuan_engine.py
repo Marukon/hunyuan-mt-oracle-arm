@@ -648,9 +648,25 @@ class HunyuanEngine:
 
                     yield {"mode": resolved_mode, "done": True}
                     return
-        except Exception:
-            # llama-server 未启动或连接失败，提供智能测试降级模拟输出
+                raw_err = (await response.aread()).decode("utf-8", errors="ignore").strip()
+                yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}
+                if response.status_code == 503:
+                    yield {"mode": resolved_mode, "delta": "⚠️ 推理模型正在加载或重载中，请稍候几秒后重试。"}
+                else:
+                    yield {
+                        "mode": resolved_mode,
+                        "delta": f"⚠️ llama-server 返回异常 (HTTP {response.status_code})：{raw_err[:240] or '请查看 journalctl -u hunyuan-llama'}",
+                    }
+                yield {"mode": resolved_mode, "done": True}
+                return
+        except httpx.ConnectError:
+            # llama-server 未启动或尚未监听端口，提供离线预览降级
             pass
+        except Exception as exc:
+            yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}
+            yield {"mode": resolved_mode, "delta": f"⚠️ 推理请求异常：{type(exc).__name__}: {exc}"}
+            yield {"mode": resolved_mode, "done": True}
+            return
 
         # 降级处理：模拟混元流式响应 (方便无本地模型环境时的交互体验与调试)
         yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}

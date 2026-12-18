@@ -340,7 +340,9 @@ if printf '%s' "$LLAMA_HELP" | grep -q -- '--cache-ram'; then
     LLAMA_EXTRA_ARGS="$LLAMA_EXTRA_ARGS --cache-ram 512"
 fi
 if printf '%s' "$LLAMA_HELP" | grep -q -- '--flash-attn'; then
-    if printf '%s' "$LLAMA_HELP" | grep -A1 -- '--flash-attn' | grep -qiE 'on.*off|auto'; then
+    if printf '%s' "$LLAMA_HELP" | grep -A1 -- '--flash-attn' | grep -qi 'auto'; then
+        LLAMA_EXTRA_ARGS="$LLAMA_EXTRA_ARGS -fa auto"
+    elif printf '%s' "$LLAMA_HELP" | grep -A1 -- '--flash-attn' | grep -qiE 'on.*off'; then
         LLAMA_EXTRA_ARGS="$LLAMA_EXTRA_ARGS -fa on"
     else
         LLAMA_EXTRA_ARGS="$LLAMA_EXTRA_ARGS -fa"
