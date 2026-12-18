@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=2.2.0">
-  <link rel="stylesheet" href="style.css?v=2.2.0">
+  <link rel="icon" href="favicon.ico?v=2.3.0">
+  <link rel="stylesheet" href="style.css?v=2.3.0">
 </head>
 <body>
 
@@ -13,11 +13,11 @@
   <header class="app-header">
     <div class="brand-area">
       <div class="brand-logo">
-        <img src="favicon.ico?v=2.2.0" alt="Hunyuan MT Translator" width="28" height="28">
+        <img src="favicon.ico?v=2.3.0" alt="Hunyuan MT Translator" width="30" height="30">
       </div>
       <div>
         <div style="display:flex;align-items:center;gap:0.5rem;">
-          <span class="brand-title">Hunyuan MT Translator</span>
+          <span class="brand-title">Hunyuan MT</span>
           <span class="brand-badge">ARM64 · Hy-MT3</span>
         </div>
         <div class="status-badge" style="margin-top:2px;">
@@ -34,13 +34,17 @@
           <option value="">正在读取模型列表...</option>
         </select>
       </div>
-      <button class="btn btn-sm" id="historyToggleBtn" title="查看翻译历史">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <button class="btn btn-sm" id="historyToggleBtn" title="查看翻译历史" aria-label="查看翻译历史">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <span>历史</span>
-        <span id="historyCountBadge" style="display:none;font-size:0.7rem;padding:0.05rem 0.35rem;border-radius:9999px;background:var(--primary);color:#fff;font-weight:600;margin-left:2px;">0</span>
+        <span id="historyCountBadge" style="display:none;font-size:0.7rem;padding:0.05rem 0.4rem;border-radius:9999px;background:var(--primary);color:#fff;font-weight:600;margin-left:1px;">0</span>
       </button>
-      <button class="btn btn-sm btn-icon" id="themeToggleBtn" title="切换深浅主题">🌙</button>
-      <button class="btn btn-sm btn-icon" id="settingsToggleBtn" title="设置与硬件监控">⚙️</button>
+      <button class="btn btn-sm btn-icon" id="themeToggleBtn" title="切换深浅主题" aria-label="切换深浅主题">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+      <button class="btn btn-sm btn-icon" id="settingsToggleBtn" title="设置与硬件监控" aria-label="打开设置与系统状态">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
   </header>
 
@@ -52,8 +56,8 @@
       <section class="card-box f-ring">
         <div class="card-toolbar-top">
           <div class="toolbar-left">
-            <select class="select-styled" id="sourceLangSelect">
-              <option value="auto">🌐 自动检测语言</option>
+            <select class="select-styled" id="sourceLangSelect" aria-label="源语言">
+              <option value="auto">自动检测语言</option>
               <option value="en">English (英语)</option>
               <option value="zh-Hans">简体中文</option>
               <option value="zh-Hant">繁体中文</option>
@@ -66,10 +70,10 @@
             </select>
 
             <!-- 模式切换下拉框 (三模合一) -->
-            <select class="select-styled mode-select" id="modeSelect" title="切换工作模式">
-              <option value="auto">✨ 自动模式 (查词/翻译智能感知)</option>
-              <option value="dictionary">📖 词典模式 (深度解析)</option>
-              <option value="translate">🌐 翻译模式 (纯净直译)</option>
+            <select class="select-styled mode-select" id="modeSelect" title="切换工作模式" aria-label="工作模式">
+              <option value="auto">自动模式（智能感知）</option>
+              <option value="dictionary">词典模式（深度解析）</option>
+              <option value="translate">翻译模式（纯净直译）</option>
             </select>
           </div>
 
@@ -82,33 +86,42 @@
         <textarea 
           class="input-textarea" 
           id="sourceTextarea" 
-          placeholder="输入或粘贴文本 / 单词...（支持文献与 PDF 复制排版自动清洗，停顿 500ms 自动触发流式翻译）"
+          aria-label="输入待翻译文本"
+          placeholder="输入或粘贴文本 / 单词（支持文献与 PDF 复制排版自动清洗，停顿 500ms 自动流式翻译）"
         ></textarea>
 
         <!-- 卡片底部工具栏 -->
         <div class="card-toolbar-bottom">
           <div class="toolbar-left">
-            <button class="btn btn-sm" id="cleanBtn" style="display:none;color:var(--accent-amber);" title="深度清洗连字符与异常换行">
-              🧹 清洗换行
+            <button class="btn btn-sm btn-ghost btn-amber-text" id="cleanBtn" style="display:none;" title="深度清洗连字符与异常换行">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
+              <span>清洗换行</span>
             </button>
-            <button class="btn btn-sm" id="clearBtn" style="display:none;color:#ef4444;" title="清空内容">
-              🗑️ 清空
+            <button class="btn btn-sm btn-ghost btn-danger-text" id="clearBtn" style="display:none;" title="清空内容">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+              <span>清空</span>
             </button>
             <button class="btn btn-sm" id="pasteBtn" title="粘贴剪贴板内容">
-              📋 粘贴
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+              <span>粘贴</span>
             </button>
           </div>
 
           <div class="toolbar-right">
-            <button class="btn btn-sm btn-icon" id="speakSourceBtn" title="语音朗读原文">🔊</button>
-            <button class="btn btn-sm" id="copySourceBtn" title="复制原文">📄 复制</button>
+            <button class="btn btn-sm btn-icon" id="speakSourceBtn" title="语音朗读原文" aria-label="语音朗读原文">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <button class="btn btn-sm" id="copySourceBtn" title="复制原文">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>复制</span>
+            </button>
           </div>
         </div>
       </section>
 
-      <!-- 居中浮动互换按钮 (fancy-translator 风格) -->
-      <button class="swap-center-btn" id="swapCenterBtn" title="对调语言与内容">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <!-- 居中互换按钮 -->
+      <button class="swap-center-btn" id="swapCenterBtn" title="对调语言与内容" aria-label="对调源语言与目标语言">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/>
         </svg>
       </button>
@@ -117,7 +130,7 @@
       <section class="card-box f-ring">
         <div class="card-toolbar-top">
           <div class="toolbar-left">
-            <select class="select-styled" id="targetLangSelect">
+            <select class="select-styled" id="targetLangSelect" aria-label="目标语言">
               <option value="zh-Hans">简体中文</option>
               <option value="en">English (英语)</option>
               <option value="zh-Hant">繁体中文</option>
@@ -129,8 +142,8 @@
               <option value="ru">Русский (俄语)</option>
             </select>
 
-            <span id="targetTitle" style="font-weight:600;font-size:0.95rem;">译文</span>
-            <span class="spin" id="loadingSpinner" style="display:none;color:var(--primary);">⏳</span>
+            <span id="targetTitle" style="font-weight:600;font-size:0.9rem;">译文</span>
+            <svg class="spin" id="loadingSpinner" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="display:none;color:var(--primary);"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
           </div>
 
           <div class="toolbar-right">
@@ -147,8 +160,13 @@
         <div class="card-toolbar-bottom">
           <div class="toolbar-left"></div>
           <div class="toolbar-right">
-            <button class="btn btn-sm btn-icon" id="speakTargetBtn" title="语音朗读译文">🔊</button>
-            <button class="btn btn-sm" id="copyTargetBtn" title="复制译文">📄 复制</button>
+            <button class="btn btn-sm btn-icon" id="speakTargetBtn" title="语音朗读译文" aria-label="语音朗读译文">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            </button>
+            <button class="btn btn-sm" id="copyTargetBtn" title="复制译文">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>复制</span>
+            </button>
           </div>
         </div>
       </section>
@@ -158,12 +176,17 @@
 
   <!-- 历史记录侧边抽屉 -->
   <div class="drawer-backdrop">
-    <div class="drawer" id="historyDrawer">
+    <div class="drawer" id="historyDrawer" role="dialog" aria-modal="true" aria-label="翻译历史">
       <div class="drawer-header">
-        <div style="font-weight:700;font-size:1.1rem;">📜 翻译历史</div>
-        <div style="display:flex;gap:0.5rem;">
-          <button class="btn btn-sm" id="clearHistoryBtn" style="color:#ef4444;">清空</button>
-          <button class="btn btn-sm btn-icon" id="closeHistoryBtn">✕</button>
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>翻译历史</span>
+        </div>
+        <div style="display:flex;gap:0.45rem;align-items:center;">
+          <button class="btn btn-sm btn-ghost btn-danger-text" id="clearHistoryBtn">清空</button>
+          <button class="btn btn-sm btn-icon btn-ghost" id="closeHistoryBtn" aria-label="关闭历史记录">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
         </div>
       </div>
       <div class="drawer-body" id="historyList">
@@ -174,66 +197,95 @@
 
   <!-- 四页设置面板模态框 -->
   <div class="modal-backdrop" id="settingsModal">
-    <div class="modal-container">
+    <div class="modal-container" role="dialog" aria-modal="true" aria-label="设置与系统状态">
       <div class="modal-header">
-        <div style="font-weight:700;font-size:1.15rem;display:flex;align-items:center;gap:0.5rem;">
-          <span>⚙️ 设置与系统状态</span>
+        <div class="modal-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>设置与系统状态</span>
         </div>
-        <button class="btn btn-sm btn-icon" id="closeSettingsBtn">✕</button>
+        <button class="btn btn-sm btn-icon btn-ghost" id="closeSettingsBtn" aria-label="关闭设置">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
       </div>
 
-      <!-- 四页选项卡导航 -->
-      <div class="tabs-nav">
-        <button class="tab-btn active" data-tab="tab-output">📖 输出选项</button>
-        <button class="tab-btn" data-tab="tab-hardware">💻 基础与硬件</button>
-        <button class="tab-btn" data-tab="tab-logs">📜 引擎日志</button>
-        <button class="tab-btn" data-tab="tab-models">📥 模型管理</button>
+      <!-- 现代分段式选项卡导航 -->
+      <div class="tabs-bar">
+        <div class="tabs-nav" role="tablist">
+          <button class="tab-btn active" data-tab="tab-output" role="tab" aria-selected="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+            <span>输出选项</span>
+          </button>
+          <button class="tab-btn" data-tab="tab-hardware" role="tab" aria-selected="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
+            <span>基础与硬件</span>
+          </button>
+          <button class="tab-btn" data-tab="tab-logs" role="tab" aria-selected="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+            <span>引擎日志</span>
+          </button>
+          <button class="tab-btn" data-tab="tab-models" role="tab" aria-selected="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            <span>模型管理</span>
+          </button>
+        </div>
       </div>
 
       <div class="modal-body">
         
-        <!-- Tab 1: 📖 输出选项 -->
-        <div class="tab-pane" id="tab-output" style="display:flex;flex-direction:column;gap:1rem;">
+        <!-- Tab 1: 输出选项 -->
+        <div class="tab-pane" id="tab-output" style="display:flex;flex-direction:column;gap:0.9rem;">
           <div class="setting-card">
-            <div style="font-weight:600;">📖 词典解析选项</div>
+            <div class="setting-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span>词典解析选项</span>
+            </div>
             <div class="setting-row">
               <label for="optDictPhonetics">输出英美音标 / 读音</label>
-              <input type="checkbox" id="optDictPhonetics">
+              <input type="checkbox" id="optDictPhonetics" class="toggle-switch">
             </div>
             <div class="setting-row">
               <label for="optDictExamples">输出双语实用例句</label>
-              <input type="checkbox" id="optDictExamples">
+              <input type="checkbox" id="optDictExamples" class="toggle-switch">
             </div>
-            <small style="color:var(--text-dim);">仅在自动模式（输入短词/短语）或词典模式下生效，默认仅输出纯净词性与释义。</small>
+            <small class="setting-hint">仅在自动模式（输入短词/短语）或词典模式下生效，默认仅输出纯净词性与释义。</small>
           </div>
 
           <div class="setting-card">
-            <div style="font-weight:600;">📝 翻译风格</div>
+            <div class="setting-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              <span>翻译风格</span>
+            </div>
             <div class="setting-row">
               <label for="optTranslStyle">风格预设</label>
-              <select class="select-styled" id="optTranslStyle" style="min-width:180px;">
+              <select class="select-styled" id="optTranslStyle" style="min-width:210px;">
                 <option value="general">通用风格（日常 / 通用书面）</option>
-                <option value="academic">🎓 学术论文（术语严谨 · 客观书面）</option>
+                <option value="academic">学术论文（术语严谨 · 客观书面）</option>
               </select>
             </div>
-            <small style="color:var(--text-dim);">学术论文风格：统一学科术语、保持客观非人称表述、完整保留引用标注/公式/变量名/图表编号，长难句按目标语学术规范调整语序但不增删原意。仅作用于翻译模式。</small>
+            <small class="setting-hint">学术论文风格：统一学科术语、保持客观非人称表述、完整保留引用标注/公式/变量名/图表编号，长难句按目标语学术规范调整语序但不增删原意。仅作用于翻译模式。</small>
           </div>
 
           <div class="setting-card">
-            <div style="font-weight:600;">🧹 自动化交互行为</div>
-            <div class="setting-row">
-              <label for="optAutoClean">自动清洗 PDF / 学术文献换行与断词</label>
-              <input type="checkbox" id="optAutoClean" checked>
+            <div class="setting-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>自动化交互行为</span>
             </div>
             <div class="setting-row">
-              <label for="optRealtime">⚡ 实时翻译 (键入停顿 500ms 自动流式触发)</label>
-              <input type="checkbox" id="optRealtime" checked>
+              <label for="optAutoClean">自动清洗 PDF / 学术文献换行与断词</label>
+              <input type="checkbox" id="optAutoClean" class="toggle-switch" checked>
+            </div>
+            <div class="setting-row">
+              <label for="optRealtime">实时翻译（键入停顿 500ms 自动流式触发）</label>
+              <input type="checkbox" id="optRealtime" class="toggle-switch" checked>
             </div>
           </div>
 
           <div class="setting-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-              <div style="font-weight:600;">🎛️ 采样与生成优化（永久保存至服务端）</div>
+              <div class="setting-card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                <span>采样与生成优化（永久保存至服务端）</span>
+              </div>
               <button class="btn btn-sm" id="resetSamplingBtn" type="button">恢复官方推荐</button>
             </div>
             <div class="setting-row">
@@ -243,7 +295,7 @@
                 <option value="custom">自定义采样参数</option>
               </select>
             </div>
-            <div id="customSamplingBox" style="display:none;flex-direction:column;gap:0.65rem;padding-top:0.25rem;border-top:1px dashed var(--border-subtle);">
+            <div id="customSamplingBox" style="display:none;flex-direction:column;gap:0.6rem;padding-top:0.45rem;border-top:1px dashed var(--border-subtle);">
               <div class="setting-row">
                 <label for="optTemp">Temperature (0.0 ~ 2.0)</label>
                 <input type="number" id="optTemp" class="select-styled" min="0" max="2" step="0.05" value="0.7" style="width:110px;">
@@ -265,12 +317,15 @@
                 <input type="number" id="optMaxTokens" class="select-styled" min="64" max="16384" step="128" value="4096" style="width:110px;">
               </div>
             </div>
-            <small id="settingsPersistHint" style="color:var(--text-dim);">所有输出与优化设置会同步持久化至服务端，跨浏览器与重启后依然生效。</small>
+            <small id="settingsPersistHint" class="setting-hint">所有输出与优化设置会同步持久化至服务端，跨浏览器与重启后依然生效。</small>
           </div>
 
           <div class="setting-card">
-            <div style="font-weight:600;">💡 工作模式速查指引</div>
-            <div style="font-size:0.85rem;line-height:1.6;color:var(--text-muted);">
+            <div class="setting-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>工作模式速查指引</span>
+            </div>
+            <div style="font-size:0.83rem;line-height:1.65;color:var(--text-muted);">
               • <strong>自动模式</strong>：智能识别单字/短语，自动激活词典解析；长句/整段自动执行高精翻译。<br>
               • <strong>词典模式</strong>：强制所有输入均按词典结构解析（音标、词性、细分义项）。<br>
               • <strong>翻译模式</strong>：强制执行纯粹直译，输入单个词亦绝不追加任何多余说明。<br>
@@ -279,37 +334,40 @@
           </div>
         </div>
 
-        <!-- Tab 2: 💻 基础与硬件 (Debian 13 ARM) -->
-        <div class="tab-pane" id="tab-hardware" style="display:none;flex-direction:column;gap:1rem;">
+        <!-- Tab 2: 基础与硬件 (Debian 13 ARM) -->
+        <div class="tab-pane" id="tab-hardware" style="display:none;flex-direction:column;gap:0.9rem;">
           <div class="setting-card">
-            <div style="font-weight:600;">💻 本机系统与硬件诊断</div>
+            <div class="setting-card-title">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
+              <span>本机系统与硬件诊断</span>
+            </div>
             <div class="setting-row">
-              <span style="color:var(--text-muted);">处理器型号:</span>
+              <span style="color:var(--text-muted);">处理器型号</span>
               <span id="hwCpuModel" style="font-weight:600;">读取中...</span>
             </div>
             <div class="setting-row">
-              <span style="color:var(--text-muted);">系统与架构:</span>
+              <span style="color:var(--text-muted);">系统与架构</span>
               <span id="hwArch" style="font-weight:600;">ARM64 (aarch64)</span>
             </div>
             <div class="setting-row">
-              <span style="color:var(--text-muted);">指令集加速:</span>
-              <span id="hwNeon" style="color:var(--accent-teal);font-weight:600;">⚡ ARM NEON 硬件加速</span>
+              <span style="color:var(--text-muted);">指令集加速</span>
+              <span id="hwNeon" style="color:var(--accent-teal);font-weight:600;">ARM NEON 硬件加速</span>
             </div>
             <div class="setting-row">
-              <span style="color:var(--text-muted);">系统逻辑核心:</span>
+              <span style="color:var(--text-muted);">系统逻辑核心</span>
               <span id="hwThreads" style="font-weight:600;">-</span>
             </div>
             <div class="setting-row">
-              <span style="color:var(--text-muted);">推理线程调节:</span>
+              <span style="color:var(--text-muted);">推理线程调节</span>
               <div style="display:flex;align-items:center;gap:0.6rem;">
                 <input type="range" id="threadSlider" min="1" max="4" value="1" style="width:140px;" title="调节 llama-server 推理线程数">
-                <span id="threadValue" style="font-weight:600;min-width:1.6rem;text-align:center;">-</span>
+                <span id="threadValue" style="font-weight:600;min-width:1.6rem;text-align:center;font-variant-numeric:tabular-nums;">-</span>
               </div>
             </div>
             <div class="setting-row">
-              <label for="ctxSizeSelect" style="color:var(--text-muted);">上下文窗口 (-c):</label>
+              <label for="ctxSizeSelect" style="color:var(--text-muted);">上下文窗口 (-c)</label>
               <div style="display:flex;align-items:center;gap:0.6rem;">
-                <select class="select-styled" id="ctxSizeSelect" style="min-width:120px;">
+                <select class="select-styled" id="ctxSizeSelect" style="min-width:110px;">
                   <option value="2048">2048</option>
                   <option value="4096">4096</option>
                   <option value="8192">8192</option>
@@ -319,24 +377,24 @@
               </div>
             </div>
             <div class="setting-row" style="align-items:flex-start;">
-              <span style="color:var(--text-dim);font-size:0.8rem;" id="threadHint">推理配置读取中...</span>
+              <span class="setting-hint" id="threadHint">推理配置读取中...</span>
             </div>
             <div class="setting-row">
-              <span style="color:var(--text-muted);">系统内存:</span>
-              <span id="hwMem" style="font-weight:600;">-</span>
+              <span style="color:var(--text-muted);">系统内存</span>
+              <span id="hwMem" style="font-weight:600;font-variant-numeric:tabular-nums;">-</span>
             </div>
           </div>
 
-          <div class="setting-card" style="background:rgba(2,132,199,0.06);border-color:rgba(2,132,199,0.3);">
-            <div id="hwAdvice">正在评估最佳配置...</div>
+          <div class="setting-card" style="background:var(--primary-light);border-color:rgba(2,132,199,0.28);">
+            <div id="hwAdvice" style="font-size:0.86rem;line-height:1.6;">正在评估最佳配置...</div>
             <div style="display:flex;justify-content:flex-end;">
-              <button class="btn btn-sm btn-primary" id="btnApplyRec" type="button">⚡ 一键应用并保存推荐优化</button>
+              <button class="btn btn-sm btn-primary" id="btnApplyRec" type="button">一键应用并保存推荐优化</button>
             </div>
           </div>
         </div>
 
-        <!-- Tab 3: 📜 引擎日志 -->
-        <div class="tab-pane" id="tab-logs" style="display:none;flex-direction:column;gap:1rem;">
+        <!-- Tab 3: 引擎日志 -->
+        <div class="tab-pane" id="tab-logs" style="display:none;flex-direction:column;gap:0.9rem;">
           <div class="terminal-console" id="consoleLogs">[System] Hunyuan MT Oracle ARM (Hy-MT3) Web UI 已挂载...
 [ARM Engine] Debian 13 aarch64 环境适配检查通过.
 [Inference] llama-server 接口等待中 (http://127.0.0.1:10800)...
@@ -344,26 +402,32 @@
           </div>
         </div>
 
-        <!-- Tab 4: 📥 模型管理 -->
-        <div class="tab-pane" id="tab-models" style="display:none;flex-direction:column;gap:1rem;">
+        <!-- Tab 4: 模型管理 -->
+        <div class="tab-pane" id="tab-models" style="display:none;flex-direction:column;gap:0.9rem;">
           <div class="setting-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-              <div style="font-weight:600;">🌐 模型下载 (aria2 多线程断点续传)</div>
+              <div class="setting-card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>模型下载 (aria2 多线程断点续传)</span>
+              </div>
               <span class="speed-badge" id="aria2StatusBadge">正在探测 aria2...</span>
             </div>
             <div style="display:flex;gap:0.5rem;">
               <input type="text" class="select-styled" id="modelUrlInput" placeholder="https://.../Hy-MT3-1.8B-Q4_K_M.gguf" style="flex:1;">
               <button class="btn btn-primary" id="startDownloadBtn">开始下载</button>
             </div>
-            <small style="color:var(--text-dim);">支持 HuggingFace / ModelScope 等 GGUF 直链，后端自动调用 aria2c 16 线程下载。</small>
+            <small class="setting-hint">支持 HuggingFace / ModelScope 等 GGUF 直链，后端自动调用 aria2c 16 线程下载。</small>
             <div id="downloadTasksList" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
             <div id="modelPresets" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
           </div>
 
           <div class="setting-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
-              <div style="font-weight:600;">📂 本地模型与切换</div>
-              <small id="modelActionHint" style="color:var(--text-dim);">点击「切换使用」即可永久保存并重启引擎</small>
+              <div class="setting-card-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span>本地模型与切换</span>
+              </div>
+              <small id="modelActionHint" class="setting-hint">点击「切换使用」即可永久保存并重启引擎</small>
             </div>
             <div id="modelList" style="font-size:0.875rem;color:var(--text-muted);display:flex;flex-direction:column;gap:0.5rem;">
               正在扫描 models/ 目录...
@@ -375,6 +439,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.2.0"></script>
+  <script type="module" src="app.js?v=2.3.0"></script>
 </body>
 </html>

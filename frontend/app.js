@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.2.0';
-import { renderMarkdown } from './markdown.js?v=2.2.0';
+import { cleanPdfText } from './text_cleaner.js?v=2.3.0';
+import { renderMarkdown } from './markdown.js?v=2.3.0';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -421,18 +421,21 @@ function saveSettings() {
         })
       });
       if (res.ok && DOM.settingsPersistHint) {
-        DOM.settingsPersistHint.textContent = '✅ 已永久保存至服务端（跨浏览器与重启生效）。';
+        DOM.settingsPersistHint.textContent = '已永久保存至服务端（跨浏览器与重启生效）。';
       }
     } catch (e) {}
   }, 150);
 }
+
+const SUN_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+const MOON_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 
 function applyTheme(theme, persist = true) {
   STATE.theme = theme;
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem(STORAGE_KEYS.THEME, theme);
   if (DOM.themeToggleBtn) {
-    DOM.themeToggleBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    DOM.themeToggleBtn.innerHTML = theme === 'dark' ? SUN_ICON_SVG : MOON_ICON_SVG;
   }
   if (persist) saveSettings();
 }
@@ -456,7 +459,7 @@ function isDictionaryCandidate(text) {
 function updateModeUI(resolvedMode) {
   const currentMode = resolvedMode || STATE.mode;
   if (currentMode === 'dictionary' || (currentMode === 'auto' && isDictionaryCandidate(STATE.sourceText))) {
-    DOM.targetTitle.textContent = '📖 词典解析';
+    DOM.targetTitle.textContent = '词典解析';
     DOM.targetTitle.style.color = 'var(--accent-teal)';
   } else {
     DOM.targetTitle.textContent = '译文';
@@ -698,9 +701,13 @@ function renderHistory() {
       </div>
       <div class="history-text" title="${escapeHtml(item.src)}">${escapeHtml(item.src)}</div>
       <div class="history-target" title="${escapeHtml(item.tgt)}">${escapeHtml(item.tgt)}</div>
-      <div style="display:flex;justify-content:flex-end;gap:0.5rem;margin-top:0.35rem;padding-top:0.35rem;border-top:1px dashed var(--border-subtle);" onclick="event.stopPropagation();">
-        <button class="btn btn-sm btn-icon" title="复制译文" style="width:26px;height:26px;padding:0;font-size:0.75rem;" data-action="copy">📋</button>
-        <button class="btn btn-sm btn-icon" title="删除此条" style="width:26px;height:26px;padding:0;font-size:0.75rem;color:#ef4444;" data-action="delete">🗑️</button>
+      <div style="display:flex;justify-content:flex-end;gap:0.4rem;margin-top:0.35rem;padding-top:0.35rem;border-top:1px dashed var(--border-subtle);" onclick="event.stopPropagation();">
+        <button class="btn btn-sm btn-icon btn-ghost" title="复制译文" aria-label="复制译文" style="width:28px;height:28px;padding:0;" data-action="copy">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="btn btn-sm btn-icon btn-ghost btn-danger-text" title="删除此条" aria-label="删除此条" style="width:28px;height:28px;padding:0;" data-action="delete">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        </button>
       </div>
     `;
 
@@ -807,7 +814,7 @@ async function copyToClipboard(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
     const originalText = btn.innerHTML;
-    btn.innerHTML = '<span>✅ 已复制</span>';
+    btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg><span>已复制</span>';
     setTimeout(() => {
       btn.innerHTML = originalText;
     }, 1500);
@@ -826,13 +833,13 @@ async function fetchHardwareInfo() {
     if (DOM.hwCpuModel) DOM.hwCpuModel.textContent = data.cpu.model_name;
     if (DOM.hwArch) DOM.hwArch.textContent = `${data.cpu.architecture} (${data.os})`;
     if (DOM.hwNeon) {
-      DOM.hwNeon.textContent = data.cpu.features.neon_asimd ? '⚡ 支持 ARM NEON (满血加速)' : '普通向量模式';
+      DOM.hwNeon.textContent = data.cpu.features.neon_asimd ? '支持 ARM NEON (满血加速)' : '普通向量模式';
     }
     if (DOM.hwThreads) DOM.hwThreads.textContent = `${data.cpu.total_threads} 线程`;
     if (DOM.hwMem) DOM.hwMem.textContent = `${data.memory.used_mb} MB / ${data.memory.total_mb} MB (${data.memory.usage_pct}%)`;
     if (DOM.hwAdvice) {
       DOM.hwAdvice.innerHTML = `
-        <strong>💡 优化建议：</strong>推荐使用 <code>${data.recommendations.recommended_threads}</code> 线程，
+        <strong>优化建议：</strong>推荐使用 <code>${data.recommendations.recommended_threads}</code> 线程，
         ${data.recommendations.model_tier_advice}。<br>
         <small style="color:var(--accent-teal);">${data.recommendations.acceleration_tip}</small>
       `;
@@ -1432,9 +1439,13 @@ export function initApp() {
   // 设置 Tab 切换
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('active');
+        b.setAttribute('aria-selected', 'false');
+      });
       document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
       btn.classList.add('active');
+      btn.setAttribute('aria-selected', 'true');
       const targetPane = document.getElementById(btn.dataset.tab);
       if (targetPane) targetPane.style.display = 'flex';
     });
@@ -1521,11 +1532,18 @@ export function initApp() {
     });
   }
 
-  // 快捷键支持 (Ctrl + Enter 立即强制重新翻译)
+  // 快捷键支持 (Ctrl + Enter 立即翻译；Esc 关闭弹窗/抽屉)
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
       scheduleTranslate(true);
+    } else if (e.key === 'Escape') {
+      if (DOM.settingsModal?.classList.contains('active')) {
+        DOM.settingsModal.classList.remove('active');
+      }
+      if (DOM.historyDrawer?.parentElement?.classList.contains('active')) {
+        DOM.historyDrawer.parentElement.classList.remove('active');
+      }
     }
   });
 }

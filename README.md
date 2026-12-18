@@ -180,7 +180,7 @@ git clone --depth=1 https://github.com/ggml-org/llama.cpp.git
 cd llama.cpp
 
 # ARM64 平台（静态编译 + Native + KleidiAI）
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=ON -DGGML_CPU_KLEIDIAI=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=ON -DGGML_CPU_KLEIDIAI=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
 # x86_64 平台去掉 -DGGML_CPU_KLEIDIAI=ON
 
 cmake --build build -j$(nproc) --target llama-server
@@ -489,7 +489,7 @@ curl -N -X POST http://your-domain.com/api/translate \
 ## 前端开发约定
 
 - **无构建步骤**：所有文件平铺在 `frontend/`，改完直接上传即可，无需 webpack/vite
-- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.2.0`），
+- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.3.0`），
   否则浏览器会命中 30 天强缓存导致改动不生效；`app.js` 里 `import ... ?v=` 也要同步改
 - **模块加载**：`index.html` 用 `<script type="module">`，故必须通过 HTTP 访问，`file://` 直接打开会被 CORS 拦截
 - **本地联调**：`cd backend && SERVE_FRONTEND=1 python app.py`，浏览器访问 `http://127.0.0.1:10801`，
