@@ -6,6 +6,7 @@ import os
 import platform
 import re
 import subprocess
+from functools import lru_cache
 from typing import Dict, Any, Optional
 
 # 常见 ARM64 (CPU implementer, CPU part) 对照表
@@ -57,6 +58,7 @@ def _read_lscpu_model() -> Optional[str]:
         return None
 
 
+@lru_cache(maxsize=1)
 def get_arm_cpu_info() -> Dict[str, Any]:
     """获取 CPU 详细信息与 ARM 架构特征"""
     arch = platform.machine()
@@ -168,10 +170,15 @@ def get_system_memory() -> Dict[str, Any]:
         "usage_pct": usage_pct
     }
 
-def get_debian_arm_recommendations() -> Dict[str, Any]:
+def get_debian_arm_recommendations(
+    cpu_info: Optional[Dict[str, Any]] = None,
+    mem_info: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """基于 Debian 13 ARM 硬件特征给出最佳推理配置建议"""
-    cpu_info = get_arm_cpu_info()
-    mem_info = get_system_memory()
+    if cpu_info is None:
+        cpu_info = get_arm_cpu_info()
+    if mem_info is None:
+        mem_info = get_system_memory()
     
     threads = cpu_info["total_threads"]
     if threads <= 2:
@@ -211,7 +218,7 @@ def get_full_hardware_report() -> Dict[str, Any]:
     """生成完整硬件诊断报告"""
     cpu = get_arm_cpu_info()
     mem = get_system_memory()
-    recs = get_debian_arm_recommendations()
+    recs = get_debian_arm_recommendations(cpu_info=cpu, mem_info=mem)
     
     os_name = "Linux Debian 13 (Trixie)" if os.path.exists("/etc/debian_version") else f"{platform.system()} {platform.release()}"
     

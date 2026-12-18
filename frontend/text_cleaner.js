@@ -13,6 +13,7 @@ const LIGATURE_MAP = {
   '\ufb06': 'st',
 };
 
+const LIGATURE_REGEX = /[\ufb00-\ufb06]/g;
 const LIST_BULLET_REGEX = /^\s*(?:[\u2022\u00b7\u25aa\u25ab\u25cf\-*+]|\d+[\.\)]|\([a-zA-Z0-9]+\))\s+/;
 const PAGE_NUM_REGEX = /^(?:-?\s*\d+\s*-?|page\s+\d+(?:\s+of\s+\d+)?|\d+\s*\/\s*\d+)$/i;
 
@@ -32,10 +33,8 @@ export function cleanPdfText(rawText) {
 
   let text = rawText;
 
-  // 1. 还原西文印刷体连字
-  for (const [lig, rep] of Object.entries(LIGATURE_MAP)) {
-    text = text.replaceAll(lig, rep);
-  }
+  // 1. 还原西文印刷体连字（单次正则扫描）
+  text = text.replace(LIGATURE_REGEX, (ch) => LIGATURE_MAP[ch] || ch);
 
   // 2. 清除软连字符 (\u00ad) 与零宽控制符
   text = text.replace(/[\u00ad\u200b\u200c\u200d\ufeff]/g, '');

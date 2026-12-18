@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=2.4.0">
-  <link rel="stylesheet" href="style.css?v=2.4.0">
+  <link rel="icon" href="favicon.ico?v=2.5.0">
+  <link rel="stylesheet" href="style.css?v=2.5.0">
 </head>
 <body>
 
@@ -13,7 +13,7 @@
   <header class="app-header">
     <div class="brand-area">
       <div class="brand-logo">
-        <img src="favicon.ico?v=2.4.0" alt="Hunyuan MT Translator" width="38" height="38">
+        <img src="favicon.ico?v=2.5.0" alt="Hunyuan MT Translator" width="38" height="38">
       </div>
       <div>
         <div style="display:flex;align-items:center;gap:0.5rem;">
@@ -60,13 +60,6 @@
               <option value="auto">自动检测语言</option>
               <option value="en">English (英语)</option>
               <option value="zh-Hans">简体中文</option>
-              <option value="zh-Hant">繁体中文</option>
-              <option value="ja">日本語 (日语)</option>
-              <option value="ko">한국어 (韩语)</option>
-              <option value="fr">Français (法语)</option>
-              <option value="de">Deutsch (德语)</option>
-              <option value="es">Español (西班牙语)</option>
-              <option value="ru">Русский (俄语)</option>
             </select>
 
             <!-- 模式切换下拉框 (三模合一) -->
@@ -133,13 +126,6 @@
             <select class="select-styled" id="targetLangSelect" aria-label="目标语言">
               <option value="zh-Hans">简体中文</option>
               <option value="en">English (英语)</option>
-              <option value="zh-Hant">繁体中文</option>
-              <option value="ja">日本語 (日语)</option>
-              <option value="ko">한국어 (韩语)</option>
-              <option value="fr">Français (法语)</option>
-              <option value="de">Deutsch (德语)</option>
-              <option value="es">Español (西班牙语)</option>
-              <option value="ru">Русский (俄语)</option>
             </select>
 
             <span id="targetTitle" style="font-weight:600;font-size:0.9rem;">译文</span>
@@ -152,9 +138,7 @@
         </div>
 
         <!-- 译文输出区域 (支持流式打字与词典结构化渲染) -->
-        <div class="output-area" id="targetOutput">
-          <span class="output-placeholder">等待输入或翻译结果...</span>
-        </div>
+        <div class="output-area" id="targetOutput" data-placeholder="等待输入或翻译结果..."></div>
 
         <!-- 卡片底部工具栏 -->
         <div class="card-toolbar-bottom">
@@ -413,8 +397,8 @@
               </div>
               <span class="speed-badge" id="aria2StatusBadge">正在探测 aria2...</span>
             </div>
-            <div style="display:flex;gap:0.5rem;">
-              <input type="text" class="select-styled" id="modelUrlInput" placeholder="https://.../Hy-MT3-1.8B-Q4_K_M.gguf" style="flex:1;">
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <input type="text" class="select-styled" id="modelUrlInput" placeholder="https://.../Hy-MT3-1.8B-Q4_K_M.gguf" style="flex:1;min-width:180px;">
               <button class="btn btn-primary" id="startDownloadBtn">开始下载</button>
             </div>
             <small class="setting-hint">支持 HuggingFace / ModelScope 等 GGUF 直链，后端自动调用 aria2c 16 线程下载。</small>
@@ -440,6 +424,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.4.0"></script>
+  <script type="module" src="app.js?v=2.5.0"></script>
 </body>
 </html>

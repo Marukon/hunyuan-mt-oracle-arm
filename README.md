@@ -469,7 +469,7 @@ curl -N -X POST http://your-domain.com/api/translate \
 
 - 引擎运行参数保存在 `backend/llama_env.conf`（`LLAMA_THREADS`、`LLAMA_CTX`、`LLAMA_MODEL`），在 Web 界面「设置 → 基础与硬件 / 模型管理」中修改并应用后立即写入文件并重启 `hunyuan-llama.service`，服务重启或代码升级均会保留。
 - 界面偏好与采样优化（语种、模式、翻译风格、自定义 `temperature/top_p/top_k/repeat_penalty/max_tokens`）同步持久化在 `backend/settings.json`，跨浏览器及重启后自动恢复。
-- 经验值：Oracle ARM64 2 核心 12 GB 实例推荐取满 **2 线程** 与 `-c 8192`（Neoverse-N1 无超线程，2 核心即 2 硬件线程，设为 1 会闲置一半算力）；4 核取 3、8 核取 6。
+- 经验值：Oracle ARM64 2 核心 12 GB 实例推荐取满 **2 线程** 与 `-c 8192`（Neoverse-N1 无超线程，2 核心即 2 硬件线程，设为 1 会闲置一半算力）；4 核取 3、8 核取 6。部署脚本默认以单并发槽 `-np 1 --cache-ram 512 -b 512 -ub 256` 启动 `llama-server`，避免多槽 KV 拆分与 8 GiB 主机缓存挤占内存。
 
 ### 上下文长度
 
@@ -489,7 +489,7 @@ curl -N -X POST http://your-domain.com/api/translate \
 ## 前端开发约定
 
 - **无构建步骤**：所有文件平铺在 `frontend/`，改完直接上传即可，无需 webpack/vite
-- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.4.0`），
+- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.5.0`），
   否则浏览器会命中 30 天强缓存导致改动不生效；`app.js` 里 `import ... ?v=` 也要同步改
 - **模块加载**：`index.html` 用 `<script type="module">`，故必须通过 HTTP 访问，`file://` 直接打开会被 CORS 拦截
 - **本地联调**：`cd backend && SERVE_FRONTEND=1 python app.py`，浏览器访问 `http://127.0.0.1:10801`，

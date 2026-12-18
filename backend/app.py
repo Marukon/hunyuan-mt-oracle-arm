@@ -162,6 +162,21 @@ DEFAULT_USER_SETTINGS: Dict[str, Any] = {
 }
 
 
+_LLAMA_ENV_CACHE: Dict[str, Any] = {"sig": None, "data": {}}
+_USER_SETTINGS_CACHE: Dict[str, Any] = {"sig": None, "data": None}
+_SERVICE_DYNAMIC_CACHE: Dict[str, Any] = {"sig": None, "value": True}
+_GGUF_VALID_CACHE: Dict[str, tuple[tuple[int, int], bool]] = {}
+_MODEL_PROBE_TS: float = 0.0
+
+
+def _file_sig(path: str) -> Optional[tuple[int, int]]:
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
 def _atomic_write_text(path: str, content: str):
     tmp_path = f"{path}.tmp"
     with open(tmp_path, "w", encoding="utf-8") as f:
@@ -170,6 +185,9 @@ def _atomic_write_text(path: str, content: str):
 
 
 def _read_llama_env() -> Dict[str, str]:
+    sig = _file_sig(LLAMA_ENV_FILE)
+    if sig is not None and _LLAMA_ENV_CACHE["sig"] == sig:
+        return dict(_LLAMA_ENV_CACHE["data"])
     env: Dict[str, str] = {}
     try:
         with open(LLAMA_ENV_FILE, "r", encoding="utf-8") as f:
@@ -181,7 +199,9 @@ def _read_llama_env() -> Dict[str, str]:
                 env[k.strip()] = v.strip().strip('"').strip("'")
     except Exception:
         pass
-    return env
+    _LLAMA_ENV_CACHE["sig"] = sig
+    _LLAMA_ENV_CACHE["data"] = env
+    return dict(env)
 
 
 def _update_llama_env(updates: Dict[str, Any]) -> Dict[str, str]:
@@ -191,6 +211,8 @@ def _update_llama_env(updates: Dict[str, Any]) -> Dict[str, str]:
             env[k] = str(v)
     lines = [f"{k}={v}" for k, v in env.items()]
     _atomic_write_text(LLAMA_ENV_FILE, "\n".join(lines) + "\n")
+    _LLAMA_ENV_CACHE["sig"] = _file_sig(LLAMA_ENV_FILE)
+    _LLAMA_ENV_CACHE["data"] = dict(env)
     return env
 
 
@@ -205,6 +227,9 @@ def _read_int_env(env: Dict[str, str], key: str) -> Optional[int]:
 
 
 def _read_user_settings() -> Dict[str, Any]:
+    sig = _file_sig(SETTINGS_FILE)
+    if sig is not None and _USER_SETTINGS_CACHE["sig"] == sig and _USER_SETTINGS_CACHE["data"] is not None:
+        return dict(_USER_SETTINGS_CACHE["data"])
     merged = dict(DEFAULT_USER_SETTINGS)
     try:
         with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
@@ -215,7 +240,9 @@ def _read_user_settings() -> Dict[str, Any]:
                     merged[k] = saved[k]
     except Exception:
         pass
-    return merged
+    _USER_SETTINGS_CACHE["sig"] = sig
+    _USER_SETTINGS_CACHE["data"] = merged
+    return dict(merged)
 
 
 def _write_user_settings(updates: Dict[str, Any]) -> Dict[str, Any]:
@@ -224,16 +251,24 @@ def _write_user_settings(updates: Dict[str, Any]) -> Dict[str, Any]:
         if k in DEFAULT_USER_SETTINGS and v is not None:
             merged[k] = v
     _atomic_write_text(SETTINGS_FILE, json.dumps(merged, ensure_ascii=False, indent=2) + "\n")
+    _USER_SETTINGS_CACHE["sig"] = _file_sig(SETTINGS_FILE)
+    _USER_SETTINGS_CACHE["data"] = dict(merged)
     return merged
 
 
 def _service_supports_dynamic_env() -> bool:
+    sig = _file_sig(LLAMA_SERVICE_FILE)
+    if sig is None:
+        return True
+    if _SERVICE_DYNAMIC_CACHE["sig"] == sig:
+        return _SERVICE_DYNAMIC_CACHE["value"]
     try:
-        if not os.path.exists(LLAMA_SERVICE_FILE):
-            return True
         with open(LLAMA_SERVICE_FILE, "r", encoding="utf-8", errors="ignore") as f:
             content = f.read()
-        return "LLAMA_MODEL" in content
+        val = "LLAMA_MODEL" in content
+        _SERVICE_DYNAMIC_CACHE["sig"] = sig
+        _SERVICE_DYNAMIC_CACHE["value"] = val
+        return val
     except Exception:
         return True
 
@@ -242,10 +277,16 @@ def _is_valid_gguf(path: str) -> bool:
     try:
         if os.path.exists(path + ".aria2"):
             return False
-        if not os.path.isfile(path) or os.path.getsize(path) < 1024:
+        sig = _file_sig(path)
+        if sig is None or sig[1] < 1024:
             return False
+        cached = _GGUF_VALID_CACHE.get(path)
+        if cached and cached[0] == sig:
+            return cached[1]
         with open(path, "rb") as f:
-            return f.read(4) == b"GGUF"
+            ok = f.read(4) == b"GGUF"
+        _GGUF_VALID_CACHE[path] = (sig, ok)
+        return ok
     except Exception:
         return False
 
@@ -299,7 +340,9 @@ async def _restart_llama_service(wait_ready: bool = True, target_model: str = ""
         _RELOAD_STATE["active"] = False
 
     if applied and wait_ready:
+        global _MODEL_PROBE_TS
         engine.detected_model = ""
+        _MODEL_PROBE_TS = 0.0
         for _ in range(30):
             try:
                 res = await engine.client.get(f"{engine.llama_server_url}/health", timeout=1.5)
@@ -462,6 +505,7 @@ async def _get_aria2_info() -> Dict[str, Any]:
 @app.get("/api/status")
 async def get_engine_status():
     """获取混元大模型与 llama-server 的运行状态（含模型重载中探测）"""
+    global _MODEL_PROBE_TS
     is_ready = False
     is_reloading = False
     loaded_model = None
@@ -469,8 +513,14 @@ async def get_engine_status():
         res = await engine.client.get(f"{engine.llama_server_url}/health", timeout=2.0)
         if res.status_code == 200:
             is_ready = True
+            was_reloading = _RELOAD_STATE["active"]
             _RELOAD_STATE["active"] = False
-            loaded_model = await engine.refresh_loaded_model()
+            now = time.time()
+            if was_reloading or not engine.detected_model or (now - _MODEL_PROBE_TS >= 60.0):
+                loaded_model = await engine.refresh_loaded_model()
+                _MODEL_PROBE_TS = now
+            else:
+                loaded_model = engine.detected_model
         elif res.status_code == 503:
             is_reloading = True
     except Exception:
@@ -544,7 +594,6 @@ async def stream_translate_api(req: TranslateRequest):
 
     async def event_generator():
         start_time = time.time()
-        token_count = 0
         try:
             async for chunk in engine.stream_translate(
                 text=req.text,
@@ -562,9 +611,6 @@ async def stream_translate_api(req: TranslateRequest):
                 glossary=req.glossary,
                 context=req.context,
             ):
-                if "delta" in chunk and chunk["delta"]:
-                    token_count += len(chunk["delta"])
-                
                 # 附带耗时信息
                 chunk["elapsed_ms"] = round((time.time() - start_time) * 1000, 1)
                 yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n"

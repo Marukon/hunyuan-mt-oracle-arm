@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.4.0';
-import { renderMarkdown } from './markdown.js?v=2.4.0';
+import { cleanPdfText } from './text_cleaner.js?v=2.5.0';
+import { renderMarkdown } from './markdown.js?v=2.5.0';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -134,29 +134,28 @@ const HYMT3_LANGUAGE_GROUPS = [
 function populateLanguageSelects() {
   if (!DOM.sourceLangSelect || !DOM.targetLangSelect) return;
 
-  const fillSelect = (selectEl, includeAuto) => {
-    selectEl.innerHTML = '';
-    if (includeAuto) {
-      const autoOpt = document.createElement('option');
-      autoOpt.value = 'auto';
-      autoOpt.textContent = '🌐 自动检测语言';
-      selectEl.appendChild(autoOpt);
+  const targetFrag = document.createDocumentFragment();
+  for (const group of HYMT3_LANGUAGE_GROUPS) {
+    const og = document.createElement('optgroup');
+    og.label = group.label;
+    for (const opt of group.options) {
+      const el = document.createElement('option');
+      el.value = opt.code;
+      el.textContent = opt.label;
+      og.appendChild(el);
     }
-    for (const group of HYMT3_LANGUAGE_GROUPS) {
-      const og = document.createElement('optgroup');
-      og.label = group.label;
-      for (const opt of group.options) {
-        const el = document.createElement('option');
-        el.value = opt.code;
-        el.textContent = opt.label;
-        og.appendChild(el);
-      }
-      selectEl.appendChild(og);
-    }
-  };
+    targetFrag.appendChild(og);
+  }
 
-  fillSelect(DOM.sourceLangSelect, true);
-  fillSelect(DOM.targetLangSelect, false);
+  const sourceFrag = document.createDocumentFragment();
+  const autoOpt = document.createElement('option');
+  autoOpt.value = 'auto';
+  autoOpt.textContent = '🌐 自动检测语言';
+  sourceFrag.appendChild(autoOpt);
+  sourceFrag.appendChild(targetFrag.cloneNode(true));
+
+  DOM.sourceLangSelect.replaceChildren(sourceFrag);
+  DOM.targetLangSelect.replaceChildren(targetFrag);
 }
 
 // --- 全局配置与状态 ---
@@ -206,7 +205,6 @@ function initDOMElements() {
   DOM.targetLangSelect = document.getElementById('targetLangSelect');
   DOM.modeSelect = document.getElementById('modeSelect');
   DOM.swapCenterBtn = document.getElementById('swapCenterBtn');
-  DOM.swapLangBtn = document.getElementById('swapLangBtn');
   
   DOM.charCount = document.getElementById('charCount');
   DOM.targetTitle = document.getElementById('targetTitle');
@@ -214,6 +212,7 @@ function initDOMElements() {
   DOM.loadingSpinner = document.getElementById('loadingSpinner');
   DOM.engineStatusDot = document.getElementById('engineStatusDot');
   DOM.engineStatusText = document.getElementById('engineStatusText');
+  DOM.historyCountBadge = document.getElementById('historyCountBadge');
 
   DOM.cleanBtn = document.getElementById('cleanBtn');
   DOM.clearBtn = document.getElementById('clearBtn');
@@ -445,7 +444,7 @@ function applyTheme(theme, persist = true) {
 function isDictionaryCandidate(text) {
   if (!text) return false;
   const clean = text.trim();
-  if (!clean || clean.includes('\n') || clean.includes('\r')) return false;
+  if (!clean || clean.length > 50 || clean.includes('\n') || clean.includes('\r')) return false;
   if (/[.。!?！？;；]$/.test(clean)) return false;
 
   const words = clean.match(/[a-zA-Z0-9'-]+/g) || [];
@@ -512,7 +511,33 @@ async function executeStreamTranslate() {
   const startTime = performance.now();
   let receivedText = '';
   let resolvedMode = STATE.mode === 'dictionary' ? 'dictionary' : 'translate';
-  let mdFramePending = false;
+  let lastNotifiedMode = '';
+  let renderFrameId = 0;
+  let pendingSpeedText = '';
+  let textNode = null;
+
+  const flushRender = () => {
+    renderFrameId = 0;
+    if (STATE.activeSessionId !== sessionId) return;
+
+    if (resolvedMode === 'dictionary') {
+      DOM.targetOutput.classList.add('md-content');
+      DOM.targetOutput.innerHTML = renderMarkdown(receivedText, { word: text });
+      textNode = null;
+    } else {
+      DOM.targetOutput.classList.remove('md-content');
+      if (!textNode || !textNode.isConnected) {
+        textNode = document.createTextNode(receivedText);
+        DOM.targetOutput.replaceChildren(textNode);
+      } else {
+        textNode.data = receivedText;
+      }
+    }
+
+    if (pendingSpeedText) {
+      DOM.translateSpeed.textContent = pendingSpeedText;
+    }
+  };
 
   try {
     const reqBody = {
@@ -552,7 +577,10 @@ async function executeStreamTranslate() {
       if (done) break;
 
       // 严格校验当前会话版本，若已被新请求取代则停止渲染
-      if (STATE.activeSessionId !== sessionId) return;
+      if (STATE.activeSessionId !== sessionId) {
+        if (renderFrameId) cancelAnimationFrame(renderFrameId);
+        return;
+      }
 
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n\n');
@@ -564,36 +592,28 @@ async function executeStreamTranslate() {
         try {
           const chunk = JSON.parse(jsonStr);
 
-          if (chunk.mode) {
+          if (chunk.mode && chunk.mode !== lastNotifiedMode) {
             resolvedMode = chunk.mode;
+            lastNotifiedMode = chunk.mode;
             updateModeUI(chunk.mode);
           }
 
+          let needsFrame = false;
           if (chunk.delta) {
             receivedText += chunk.delta;
-            if (resolvedMode === 'dictionary') {
-              // 词典模式：流式 Markdown 渲染 (requestAnimationFrame 节流合并)
-              if (!mdFramePending) {
-                mdFramePending = true;
-                requestAnimationFrame(() => {
-                  mdFramePending = false;
-                  DOM.targetOutput.classList.add('md-content');
-                  // 传入原文，模型未输出词头标题时自动补一个彩色词头
-                  DOM.targetOutput.innerHTML = renderMarkdown(receivedText, { word: text });
-                });
-              }
-            } else {
-              // 翻译模式：保持纯净文本输出
-              DOM.targetOutput.classList.remove('md-content');
-              DOM.targetOutput.textContent = receivedText;
-            }
+            needsFrame = true;
           }
 
           if (chunk.elapsed_ms) {
             const chars = receivedText.length;
             const sec = (chunk.elapsed_ms / 1000).toFixed(2);
             const speed = sec > 0 ? (chars / sec).toFixed(1) : 0;
-            DOM.translateSpeed.textContent = `${chunk.elapsed_ms} ms · ${speed} 字/秒`;
+            pendingSpeedText = `${chunk.elapsed_ms} ms · ${speed} 字/秒`;
+            needsFrame = true;
+          }
+
+          if (needsFrame && !renderFrameId) {
+            renderFrameId = requestAnimationFrame(flushRender);
           }
 
           if (chunk.done) {
@@ -601,6 +621,14 @@ async function executeStreamTranslate() {
           }
         } catch (e) {}
       }
+    }
+
+    if (renderFrameId) {
+      cancelAnimationFrame(renderFrameId);
+      renderFrameId = 0;
+    }
+    if (STATE.activeSessionId === sessionId) {
+      flushRender();
     }
 
     if (STATE.activeSessionId === sessionId) {
@@ -667,53 +695,39 @@ function removeHistoryItem(id) {
   renderHistory();
 }
 
-function renderHistory() {
+function renderHistory(force = false) {
   if (!DOM.historyList) return;
-  DOM.historyList.innerHTML = '';
-  
-  // 更新历史记录角标数量
-  const countBadge = document.getElementById('historyCountBadge');
-  if (countBadge) {
-    countBadge.textContent = STATE.history.length;
-    countBadge.style.display = STATE.history.length > 0 ? 'inline-flex' : 'none';
+
+  if (DOM.historyCountBadge) {
+    DOM.historyCountBadge.textContent = STATE.history.length;
+    DOM.historyCountBadge.style.display = STATE.history.length > 0 ? 'inline-flex' : 'none';
   }
 
-  if (STATE.history.length === 0) {
-    DOM.historyList.innerHTML = `
-      <div style="text-align:center;color:var(--text-dim);padding:3rem 1rem;display:flex;flex-direction:column;align-items:center;gap:0.75rem;">
-        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:0.4;">
-          <circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>
-        </svg>
-        <span>暂无翻译历史记录</span>
-      </div>
-    `;
-    return;
-  }
+  // 抽屉关闭时跳过内部卡片 DOM 构建，打开抽屉时按需渲染
+  const isOpen = DOM.historyDrawer?.parentElement?.classList.contains('active');
+  if (!force && !isOpen) return;
 
-  STATE.history.forEach(item => {
-    const card = document.createElement('div');
-    card.className = 'history-card';
-    const timeStr = item.timestamp ? formatHistoryTime(item.timestamp) : (item.time || '');
-    
-    card.innerHTML = `
-      <div class="history-card-header">
-        <span style="font-weight:600;color:var(--primary);">${item.srcLang} ➔ ${item.tgtLang}</span>
-        <span>${timeStr}</span>
-      </div>
-      <div class="history-text" title="${escapeHtml(item.src)}">${escapeHtml(item.src)}</div>
-      <div class="history-target" title="${escapeHtml(item.tgt)}">${escapeHtml(item.tgt)}</div>
-      <div style="display:flex;justify-content:flex-end;gap:0.4rem;margin-top:0.35rem;padding-top:0.35rem;border-top:1px dashed var(--border-subtle);" onclick="event.stopPropagation();">
-        <button class="btn btn-sm btn-icon btn-ghost" title="复制译文" aria-label="复制译文" style="width:28px;height:28px;padding:0;" data-action="copy">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-        </button>
-        <button class="btn btn-sm btn-icon btn-ghost btn-danger-text" title="删除此条" aria-label="删除此条" style="width:28px;height:28px;padding:0;" data-action="delete">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-        </button>
-      </div>
-    `;
+  if (!DOM.historyList.dataset.delegated) {
+    DOM.historyList.dataset.delegated = '1';
+    DOM.historyList.addEventListener('click', (e) => {
+      const actionBtn = e.target.closest('button[data-action]');
+      const card = e.target.closest('.history-card[data-id]');
+      if (!card) return;
+      const item = STATE.history.find(h => String(h.id) === card.dataset.id);
+      if (!item) return;
 
-    // 点击卡片回填原文并重新翻译
-    card.addEventListener('click', () => {
+      if (actionBtn) {
+        e.stopPropagation();
+        if (actionBtn.dataset.action === 'copy') {
+          copyToClipboard(item.tgt, actionBtn);
+        } else if (actionBtn.dataset.action === 'delete') {
+          removeHistoryItem(item.id);
+        }
+        return;
+      }
+
+      if (e.target.closest('.history-card-actions')) return;
+
       STATE.sourceText = item.src;
       DOM.sourceTextarea.value = item.src;
       if (item.srcLang && item.srcLang !== 'auto') {
@@ -729,27 +743,55 @@ function renderHistory() {
       DOM.historyDrawer.parentElement.classList.remove('active');
       scheduleTranslate(true);
     });
+  }
 
-    // 复制按钮
-    const copyBtn = card.querySelector('[data-action="copy"]');
-    copyBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      copyToClipboard(item.tgt, copyBtn);
-    });
+  if (STATE.history.length === 0) {
+    DOM.historyList.innerHTML = `
+      <div style="text-align:center;color:var(--text-dim);padding:3rem 1rem;display:flex;flex-direction:column;align-items:center;gap:0.75rem;">
+        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity:0.4;">
+          <circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <span>暂无翻译历史记录</span>
+      </div>
+    `;
+    return;
+  }
 
-    // 单条删除按钮
-    const delBtn = card.querySelector('[data-action="delete"]');
-    delBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      removeHistoryItem(item.id);
-    });
+  const frag = document.createDocumentFragment();
+  STATE.history.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'history-card';
+    card.dataset.id = String(item.id);
+    const timeStr = item.timestamp ? formatHistoryTime(item.timestamp) : (item.time || '');
 
-    DOM.historyList.appendChild(card);
+    card.innerHTML = `
+      <div class="history-card-header">
+        <span style="font-weight:600;color:var(--primary);">${escapeHtml(item.srcLang)} ➔ ${escapeHtml(item.tgtLang)}</span>
+        <span>${escapeHtml(timeStr)}</span>
+      </div>
+      <div class="history-text" title="${escapeHtml(item.src)}">${escapeHtml(item.src)}</div>
+      <div class="history-target" title="${escapeHtml(item.tgt)}">${escapeHtml(item.tgt)}</div>
+      <div class="history-card-actions" style="display:flex;justify-content:flex-end;gap:0.4rem;margin-top:0.35rem;padding-top:0.35rem;border-top:1px dashed var(--border-subtle);">
+        <button class="btn btn-sm btn-icon btn-ghost" title="复制译文" aria-label="复制译文" style="width:28px;height:28px;padding:0;" data-action="copy">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="btn btn-sm btn-icon btn-ghost btn-danger-text" title="删除此条" aria-label="删除此条" style="width:28px;height:28px;padding:0;" data-action="delete">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+        </button>
+      </div>
+    `;
+    frag.appendChild(card);
   });
+  DOM.historyList.replaceChildren(frag);
 }
 
 function escapeHtml(str) {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 // --- 文本字数更新 ---
@@ -777,7 +819,10 @@ function handleSwap() {
     STATE.sourceText = oldTarget;
     DOM.sourceTextarea.value = oldTarget;
     updateCharCount();
-    saveSettings();
+  }
+  updateModeUI();
+  saveSettings();
+  if (STATE.sourceText.trim()) {
     scheduleTranslate(true);
   }
 }
@@ -852,6 +897,8 @@ async function fetchHardwareInfo() {
 
 let lastLoggedStatus = '';
 let reloadPollTimer = null;
+let statusPollTimer = null;
+let isCheckingStatus = false;
 
 function appendConsoleLog(line) {
   if (!DOM.consoleLogs) return;
@@ -870,12 +917,14 @@ function stopReloadPoll() {
 function startReloadPoll() {
   if (reloadPollTimer) return;
   reloadPollTimer = setInterval(() => {
-    checkEngineStatus();
+    if (!document.hidden) checkEngineStatus();
   }, 1000);
 }
 
 // 获取引擎就绪状态
 async function checkEngineStatus() {
+  if (isCheckingStatus) return;
+  isCheckingStatus = true;
   try {
     const res = await fetch(`${API_BASE}/api/status`);
     if (!res.ok) return;
@@ -901,11 +950,12 @@ async function checkEngineStatus() {
     }
 
     const summary = `${data.status}|${data.current_model}`;
+    const hadPrev = Boolean(lastLoggedStatus);
     if (summary !== lastLoggedStatus) {
       lastLoggedStatus = summary;
       const ariaInfo = data.aria2?.available ? `aria2 ${data.aria2.version || 'ready'}` : 'aria2 未安装(httpx降级)';
       appendConsoleLog(`[Status] ${data.message} · 模型: ${data.current_model} · 下载器: ${ariaInfo}`);
-      if (data.is_ready) {
+      if (hadPrev && data.is_ready) {
         loadModelsPanel();
       }
     }
@@ -917,11 +967,16 @@ async function checkEngineStatus() {
       DOM.engineStatusDot.className = 'status-dot red';
       DOM.engineStatusText.textContent = '服务端连接中断';
     }
+  } finally {
+    isCheckingStatus = false;
   }
 }
 
 // --- 模型管理与 aria2 下载面板 ---
 let modelPollTimer = null;
+let isLoadingModels = false;
+let presetsRendered = false;
+let lastModelsSignature = '';
 
 function formatBytes(bytes) {
   if (!bytes || bytes <= 0) return '0 B';
@@ -984,13 +1039,12 @@ function updateMainModelSelector(data) {
 }
 
 async function loadModelsPanel() {
-  if (!DOM.modelList && !DOM.mainModelSelect) return;
+  if ((!DOM.modelList && !DOM.mainModelSelect) || isLoadingModels) return;
+  isLoadingModels = true;
   try {
     const res = await fetch(`${API_BASE}/api/models`);
     if (!res.ok) return;
     const data = await res.json();
-
-    updateMainModelSelector(data);
 
     if (DOM.aria2StatusBadge) {
       if (data.aria2?.available) {
@@ -1002,8 +1056,9 @@ async function loadModelsPanel() {
       }
     }
 
-    if (DOM.modelPresets && Array.isArray(data.presets)) {
-      DOM.modelPresets.innerHTML = '';
+    if (!presetsRendered && DOM.modelPresets && Array.isArray(data.presets)) {
+      presetsRendered = true;
+      const frag = document.createDocumentFragment();
       data.presets.forEach(preset => {
         const meta = getModelSpeedMeta(preset.filename);
         const tagText = preset.tag || meta.label;
@@ -1021,24 +1076,41 @@ async function loadModelsPanel() {
             <button class="btn btn-sm" data-url="${escapeHtml(preset.ms_url)}">ModelScope</button>
           </div>
         `;
-        row.querySelectorAll('button[data-url]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            if (DOM.modelUrlInput) DOM.modelUrlInput.value = btn.dataset.url;
-          });
-        });
-        DOM.modelPresets.appendChild(row);
+        frag.appendChild(row);
       });
+      DOM.modelPresets.replaceChildren(frag);
+      if (!DOM.modelPresets.dataset.delegated) {
+        DOM.modelPresets.dataset.delegated = '1';
+        DOM.modelPresets.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-url]');
+          if (btn && DOM.modelUrlInput) {
+            DOM.modelUrlInput.value = btn.dataset.url;
+          }
+        });
+      }
     }
 
-    // 渲染下载任务列表（位于可供下载的模型上方）
+    // 增量更新下载任务列表（位于可供下载的模型上方）
     const tasks = Object.values(data.downloads || {});
     let hasActiveTask = false;
     if (DOM.downloadTasksList) {
-      DOM.downloadTasksList.innerHTML = '';
-      tasks.slice().reverse().forEach(t => {
+      if (!DOM.downloadTasksList.dataset.delegated) {
+        DOM.downloadTasksList.dataset.delegated = '1';
+        DOM.downloadTasksList.addEventListener('click', (e) => {
+          const btn = e.target.closest('button[data-cancel]');
+          if (btn) cancelModelDownload(btn.dataset.cancel);
+        });
+      }
+
+      const orderedTasks = tasks.slice().reverse();
+      const activeIds = new Set(orderedTasks.map(t => String(t.id)));
+      Array.from(DOM.downloadTasksList.children).forEach(node => {
+        if (!activeIds.has(node.dataset.taskId)) node.remove();
+      });
+
+      orderedTasks.forEach((t, idx) => {
         if (t.status === 'pending' || t.status === 'downloading') hasActiveTask = true;
-        const card = document.createElement('div');
-        card.className = 'download-card';
+        const tid = String(t.id);
         const statusLabel = {
           pending: '准备中',
           downloading: '下载中',
@@ -1052,71 +1124,96 @@ async function loadModelsPanel() {
           t.speed || '',
           t.eta ? `ETA ${t.eta}` : ''
         ].filter(Boolean).join(' · ');
+        const pct = Math.min(100, t.progress || 0);
+        const canCancel = t.status === 'pending' || t.status === 'downloading';
 
-        card.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;font-size:0.82rem;">
-            <strong>${escapeHtml(t.filename)}</strong>
-            <span style="font-variant-numeric:tabular-nums;">${escapeHtml(statusLabel)} (${t.progress || 0}%)</span>
-          </div>
-          <div class="progress-track">
-            <div class="progress-fill" style="width:${Math.min(100, t.progress || 0)}%;"></div>
-          </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text-dim);font-size:0.75rem;font-variant-numeric:tabular-nums;">
-            <span>${escapeHtml(meta)}</span>
-            ${(t.status === 'pending' || t.status === 'downloading') ? `<button class="btn btn-sm" data-cancel="${escapeHtml(t.id)}" style="color:#ef4444;">取消</button>` : ''}
-          </div>
-        `;
-        const cancelBtn = card.querySelector('button[data-cancel]');
-        if (cancelBtn) {
-          cancelBtn.addEventListener('click', () => cancelModelDownload(t.id));
+        let card = DOM.downloadTasksList.querySelector(`.download-card[data-task-id="${CSS.escape(tid)}"]`);
+        if (!card) {
+          card = document.createElement('div');
+          card.className = 'download-card';
+          card.dataset.taskId = tid;
+          card.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;font-size:0.82rem;">
+              <strong data-field="filename"></strong>
+              <span data-field="status" style="font-variant-numeric:tabular-nums;"></span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" data-field="fill"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text-dim);font-size:0.75rem;font-variant-numeric:tabular-nums;">
+              <span data-field="meta"></span>
+              <button class="btn btn-sm btn-danger-text" data-cancel="${escapeHtml(tid)}" style="display:none;">取消</button>
+            </div>
+          `;
+          const refNode = DOM.downloadTasksList.children[idx] || null;
+          DOM.downloadTasksList.insertBefore(card, refNode);
         }
-        DOM.downloadTasksList.appendChild(card);
+
+        card.querySelector('[data-field="filename"]').textContent = t.filename;
+        card.querySelector('[data-field="status"]').textContent = `${statusLabel} (${t.progress || 0}%)`;
+        card.querySelector('[data-field="fill"]').style.width = `${pct}%`;
+        card.querySelector('[data-field="meta"]').textContent = meta;
+        const cancelBtn = card.querySelector('button[data-cancel]');
+        if (cancelBtn) cancelBtn.style.display = canCancel ? '' : 'none';
       });
     }
 
-    // 渲染本地模型列表（支持选择与切换）
+    // 仅在模型列表或选中/活跃状态变化时更新选择器与本地列表 DOM
     const models = data.models || [];
-    if (DOM.modelList) {
-      if (models.length === 0) {
-        DOM.modelList.textContent = 'models/ 目录下暂无 .gguf 模型，可通过上方预设或部署脚本下载。';
-      } else {
-        DOM.modelList.innerHTML = '';
-        models.forEach(m => {
-          const sizeText = m.size_mb >= 1024 ? `${(m.size_mb / 1024).toFixed(2)} GB` : `${m.size_mb} MB`;
-          const isActive = Boolean(m.is_active || (STATE.currentModel && STATE.currentModel.includes(m.filename)));
-          const isSelected = Boolean(m.is_selected);
-          const speedMeta = getModelSpeedMeta(m.filename);
+    const signature = `${data.selected_model || ''}|${data.active_model || ''}|${STATE.currentModel || ''}|` +
+      models.map(m => `${m.filename}:${m.size_mb}:${m.incomplete ? 1 : 0}:${m.valid_gguf === false ? 0 : 1}:${m.is_active ? 1 : 0}:${m.is_selected ? 1 : 0}`).join(',');
 
-          let badgeHtml = `<span class="model-tag ${speedMeta.cls}">${escapeHtml(speedMeta.label)}</span>`;
-          if (m.incomplete) {
-            badgeHtml += '<span class="model-tag danger">下载未完成</span>';
-          } else if (m.valid_gguf === false) {
-            badgeHtml += '<span class="model-tag danger">文件损坏</span>';
-          } else if (isActive) {
-            badgeHtml += '<span class="model-tag fast">运行中</span>';
-          } else if (isSelected) {
-            badgeHtml += '<span class="model-tag">已选默认 · 待重启</span>';
-          }
+    if (signature !== lastModelsSignature) {
+      lastModelsSignature = signature;
+      updateMainModelSelector(data);
 
-          const row = document.createElement('div');
-          row.className = 'model-row';
-          row.innerHTML = `
-            <div style="display:flex;flex-direction:column;gap:0.15rem;">
-              <div><strong>${escapeHtml(m.filename)}</strong> <span style="color:var(--text-dim);">(${sizeText})</span> ${badgeHtml}</div>
-            </div>
-            <div>
-              ${isActive
-                ? '<button class="btn btn-sm" disabled style="opacity:0.6;">当前使用</button>'
-                : `<button class="btn btn-sm btn-primary" data-select="${escapeHtml(m.filename)}" ${m.incomplete || m.valid_gguf === false ? 'disabled' : ''}>切换使用</button>`
-              }
-            </div>
-          `;
-          const selBtn = row.querySelector('button[data-select]');
-          if (selBtn) {
-            selBtn.addEventListener('click', () => selectModel(m.filename, selBtn));
-          }
-          DOM.modelList.appendChild(row);
-        });
+      if (DOM.modelList) {
+        if (!DOM.modelList.dataset.delegated) {
+          DOM.modelList.dataset.delegated = '1';
+          DOM.modelList.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-select]');
+            if (btn && !btn.disabled) selectModel(btn.dataset.select, btn);
+          });
+        }
+
+        if (models.length === 0) {
+          DOM.modelList.textContent = 'models/ 目录下暂无 .gguf 模型，可通过上方预设或部署脚本下载。';
+        } else {
+          const frag = document.createDocumentFragment();
+          models.forEach(m => {
+            const sizeText = m.size_mb >= 1024 ? `${(m.size_mb / 1024).toFixed(2)} GB` : `${m.size_mb} MB`;
+            const isActive = Boolean(m.is_active || (STATE.currentModel && STATE.currentModel.includes(m.filename)));
+            const isSelected = Boolean(m.is_selected);
+            const speedMeta = getModelSpeedMeta(m.filename);
+
+            let badgeHtml = `<span class="model-tag ${speedMeta.cls}">${escapeHtml(speedMeta.label)}</span>`;
+            if (m.incomplete) {
+              badgeHtml += '<span class="model-tag danger">下载未完成</span>';
+            } else if (m.valid_gguf === false) {
+              badgeHtml += '<span class="model-tag danger">文件损坏</span>';
+            } else if (isActive) {
+              badgeHtml += '<span class="model-tag fast">运行中</span>';
+            } else if (isSelected) {
+              badgeHtml += '<span class="model-tag">已选默认 · 待重启</span>';
+            }
+
+            const row = document.createElement('div');
+            row.className = 'model-row';
+            row.innerHTML = `
+              <div style="display:flex;flex-direction:column;gap:0.15rem;">
+                <div><strong>${escapeHtml(m.filename)}</strong> <span style="color:var(--text-dim);">(${sizeText})</span> ${badgeHtml}</div>
+              </div>
+              <div>
+                ${isActive
+                  ? '<button class="btn btn-sm" disabled style="opacity:0.6;">当前使用</button>'
+                  : `<button class="btn btn-sm btn-primary" data-select="${escapeHtml(m.filename)}" ${m.incomplete || m.valid_gguf === false ? 'disabled' : ''}>切换使用</button>`
+                }
+              </div>
+            `;
+            frag.appendChild(row);
+          });
+          DOM.modelList.replaceChildren(frag);
+        }
       }
     }
 
@@ -1126,13 +1223,17 @@ async function loadModelsPanel() {
     }
 
     if (hasActiveTask && !modelPollTimer) {
-      modelPollTimer = setInterval(loadModelsPanel, 1500);
+      modelPollTimer = setInterval(() => {
+        if (!document.hidden) loadModelsPanel();
+      }, 1500);
     } else if (!hasActiveTask && modelPollTimer) {
       clearInterval(modelPollTimer);
       modelPollTimer = null;
     }
   } catch (e) {
     console.error('加载模型列表失败:', e);
+  } finally {
+    isLoadingModels = false;
   }
 }
 
@@ -1349,10 +1450,26 @@ export function initApp() {
   updateModeUI();
   updateCharCount();
   renderHistory();
-  loadServerSettings();
-  fetchHardwareInfo();
-  checkEngineStatus().then(() => loadModelsPanel());
-  setInterval(checkEngineStatus, 10000);
+  Promise.all([loadServerSettings(), checkEngineStatus(), loadModelsPanel()]);
+
+  const startStatusPoll = () => {
+    if (statusPollTimer) return;
+    statusPollTimer = setInterval(() => {
+      if (!document.hidden) checkEngineStatus();
+    }, 10000);
+  };
+  startStatusPoll();
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (statusPollTimer) {
+        clearInterval(statusPollTimer);
+        statusPollTimer = null;
+      }
+    } else {
+      checkEngineStatus();
+      startStatusPoll();
+    }
+  });
 
   // 输入监听与防抖
   DOM.sourceTextarea.addEventListener('input', (e) => {
@@ -1412,7 +1529,6 @@ export function initApp() {
 
   // 互换按钮
   DOM.swapCenterBtn.addEventListener('click', handleSwap);
-  if (DOM.swapLangBtn) DOM.swapLangBtn.addEventListener('click', handleSwap);
 
   // 清洗按钮 (手动模式)
   DOM.cleanBtn.addEventListener('click', () => {
@@ -1425,6 +1541,13 @@ export function initApp() {
 
   // 清空按钮
   DOM.clearBtn.addEventListener('click', () => {
+    clearTimeout(debounceTimer);
+    if (STATE.abortController) {
+      STATE.abortController.abort();
+    }
+    STATE.activeSessionId++;
+    STATE.isTranslating = false;
+    DOM.loadingSpinner.style.display = 'none';
     STATE.sourceText = '';
     DOM.sourceTextarea.value = '';
     STATE.targetText = '';
@@ -1468,7 +1591,7 @@ export function initApp() {
   // 历史抽屉开关
   DOM.historyToggleBtn.addEventListener('click', () => {
     DOM.historyDrawer.parentElement.classList.add('active');
-    renderHistory();
+    renderHistory(true);
   });
   DOM.closeHistoryBtn.addEventListener('click', () => {
     DOM.historyDrawer.parentElement.classList.remove('active');
@@ -1514,13 +1637,15 @@ export function initApp() {
   }
 
   // 设置 Tab 切换
-  document.querySelectorAll('.tab-btn').forEach(btn => {
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  const tabPanes = document.querySelectorAll('.tab-pane');
+  tabBtns.forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.tab-btn').forEach(b => {
+      tabBtns.forEach(b => {
         b.classList.remove('active');
         b.setAttribute('aria-selected', 'false');
       });
-      document.querySelectorAll('.tab-pane').forEach(p => p.style.display = 'none');
+      tabPanes.forEach(p => { p.style.display = 'none'; });
       btn.classList.add('active');
       btn.setAttribute('aria-selected', 'true');
       const targetPane = document.getElementById(btn.dataset.tab);

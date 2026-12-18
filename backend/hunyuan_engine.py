@@ -304,7 +304,14 @@ def resolve_target_lang(text: str, source_lang: str, target_lang: str) -> str:
 class HunyuanEngine:
     def __init__(self, llama_server_url: str = "http://127.0.0.1:10800"):
         self.llama_server_url = llama_server_url.rstrip("/")
-        self.client = httpx.AsyncClient(timeout=60.0)
+        self.client = httpx.AsyncClient(
+            timeout=httpx.Timeout(connect=5.0, read=300.0, write=30.0, pool=10.0),
+            limits=httpx.Limits(
+                max_keepalive_connections=10,
+                max_connections=20,
+                keepalive_expiry=65.0,
+            ),
+        )
         self.detected_model: str = ""
 
     async def aclose(self):
@@ -438,12 +445,12 @@ class HunyuanEngine:
             else:
                 resolved_mode = "translate"
 
-        # ---------- 词典模式 (优先级最高，输出 Markdown 供前端渲染) ----------
+        # ---------- 词典模式 (固定前缀置前以复用 llama-server KV cache) ----------
         if resolved_mode == "dictionary":
             prompt = (
-                f"你是权威双语词典。请严格按 Markdown 格式解析词语「{text}」："
-                f"第一行必须是二级标题「## {text}」，"
-                f"随后每条义项单独一行、以「- **词性** 」开头（词性必须用 ** 加粗），"
+                "你是权威双语词典。请严格按 Markdown 格式解析给出的词语："
+                "第一行必须是二级标题「## <词语>」，"
+                "随后每条义项单独一行、以「- **词性** 」开头（词性必须用 ** 加粗），"
                 f"再给出该词性下的常用{tgt_name}释义。"
             )
             if show_phonetics:
@@ -451,15 +458,15 @@ class HunyuanEngine:
             if show_examples:
                 prompt += "最后用引用块（每行以 > 开头）附 1-2 条双语例句。"
             prompt += (
-                "。严格参照下面的格式，只输出词典内容本身，"
+                "严格参照下面的格式，只输出词典内容本身，"
                 "不要输出任何解释、前言或后记：\n"
-                f"## {text}\n"
-                "`/音标/`\n"
+                "## apple\n"
+                "`/ˈæpl/`\n"
                 f"- **n.** {tgt_name}释义一\n"
                 f"- **v.** {tgt_name}释义二\n"
                 "> 例句原文\n"
                 "> 例句译文\n\n"
-                f"{text}"
+                f"待解析词语：\n{text}"
             )
             return prompt, resolved_mode
 
@@ -477,16 +484,7 @@ class HunyuanEngine:
         clean_context = context.strip() if context else ""
 
         if is_chinese_pair:
-            # 中文与其他语言互译：采用 Hy-MT3 中文指令模板
-            prefix_parts = []
-            if clean_context:
-                prefix_parts.append(
-                    f"{clean_context}\n参考上面的信息，注意不需要翻译上文。"
-                )
-            if clean_glossary:
-                terms = "\n".join(f"{src} 翻译成 {tgt}" for src, tgt in clean_glossary)
-                prefix_parts.append(f"参考下面的翻译：\n{terms}")
-
+            # 中文与其他语言互译：采用 Hy-MT3 中文指令模板（固定任务约束置前，便于 KV 缓存命中）
             if transl_style == "academic":
                 task_line = (
                     f"请将以下文本翻译为{tgt_name}。\n"
@@ -500,22 +498,20 @@ class HunyuanEngine:
                     f"注意只需要输出翻译后的结果，不要额外解释："
                 )
 
-            header = "\n".join(prefix_parts + [task_line])
+            prefix_parts = [task_line]
+            if clean_glossary:
+                terms = "\n".join(f"{src} 翻译成 {tgt}" for src, tgt in clean_glossary)
+                prefix_parts.append(f"参考下面的翻译：\n{terms}")
+            if clean_context:
+                prefix_parts.append(
+                    f"参考上面的信息（注意不需要翻译上文）：\n{clean_context}"
+                )
+
+            header = "\n".join(prefix_parts)
             prompt = f"{header}\n\n{text}"
         else:
             # 非中文语言之间互译：采用 Hy-MT3 英文指令与全称英文语言名
             tgt_en_name = get_lang_english_name(target_lang)
-            prefix_parts = []
-            if clean_context:
-                prefix_parts.append(
-                    f"{clean_context}\nReferring to the information above, do not translate the context."
-                )
-            if clean_glossary:
-                terms = "\n".join(
-                    f"{src} translates to {tgt}" for src, tgt in clean_glossary
-                )
-                prefix_parts.append(f"Reference the following translations:\n{terms}")
-
             if transl_style == "academic":
                 task_line = (
                     f"Please translate the following text into {tgt_en_name}. "
@@ -529,7 +525,18 @@ class HunyuanEngine:
                     f"Note that you should only output the translated result without any additional explanation:"
                 )
 
-            header = "\n".join(prefix_parts + [task_line])
+            prefix_parts = [task_line]
+            if clean_glossary:
+                terms = "\n".join(
+                    f"{src} translates to {tgt}" for src, tgt in clean_glossary
+                )
+                prefix_parts.append(f"Reference the following translations:\n{terms}")
+            if clean_context:
+                prefix_parts.append(
+                    f"Referring to the context below (do not translate the context):\n{clean_context}"
+                )
+
+            header = "\n".join(prefix_parts)
             prompt = f"{header}\n\n{text}"
 
         return prompt, resolved_mode
@@ -585,7 +592,13 @@ class HunyuanEngine:
         eff_top_p = defaults["top_p"] if top_p is None else top_p
         eff_top_k = defaults["top_k"] if top_k is None else (0 if top_k < 0 else top_k)
         eff_repeat = defaults["repeat_penalty"] if repeat_penalty is None else repeat_penalty
-        eff_max_tokens = defaults["max_tokens"] if max_tokens is None else max_tokens
+        if max_tokens is not None:
+            eff_max_tokens = max_tokens
+        elif resolved_mode == "dictionary":
+            eff_max_tokens = min(defaults["max_tokens"], 1024)
+        else:
+            # 按原文长度动态收敛默认 max_tokens，避免短句偶发复读拖慢 2 核 ARM64 推理
+            eff_max_tokens = min(defaults["max_tokens"], max(256, len(text) * 4 + 256))
 
         payload: Dict[str, Any] = {
             "messages": [
@@ -602,7 +615,7 @@ class HunyuanEngine:
 
         try:
             url = f"{self.llama_server_url}/v1/chat/completions"
-            async with self.client.stream("POST", url, json=payload, timeout=120.0) as response:
+            async with self.client.stream("POST", url, json=payload) as response:
                 if response.status_code == 200:
                     # 首先告知前端当前生效的模式
                     yield {"mode": resolved_mode, "delta": "", "is_start": True}
