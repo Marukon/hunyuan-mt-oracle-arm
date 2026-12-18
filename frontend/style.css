@@ -229,6 +229,10 @@ textarea:focus-visible {
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 0.85rem;
   }
+  .translation-workspace.no-swap {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.15rem;
+  }
 }
 
 /* 卡片容器 */
@@ -353,6 +357,10 @@ input.select-styled {
 
 .swap-center-btn:active {
   transform: scale(0.95);
+}
+
+.swap-center-btn.is-hidden {
+  display: none;
 }
 
 @media (max-width: 859px) {
@@ -961,46 +969,39 @@ input.select-styled {
   white-space: pre-wrap;
 }
 
-/* 温和的波形加载指示（替代刺眼旋转圈） */
-.loading-wave {
+/* 平稳静谧的生成状态标签（无闪烁、无急促动画） */
+.loading-pill {
   display: inline-block;
-  height: 14px;
-  line-height: 14px;
-  font-size: 0;
+  padding: 0.14rem 0.55rem;
+  border-radius: 9999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--primary);
+  background: linear-gradient(
+    90deg,
+    var(--primary-light) 0%,
+    rgba(2, 132, 199, 0.22) 50%,
+    var(--primary-light) 100%
+  );
+  background-size: 220% 100%;
+  animation: gentleShimmer 3.4s ease-in-out infinite;
   vertical-align: middle;
 }
 
-.loading-wave span {
-  display: inline-block;
-  width: 2.5px;
-  height: 11px;
-  margin-right: 2.5px;
-  border-radius: 999px;
-  background: var(--primary);
-  opacity: 0.72;
-  vertical-align: middle;
-  transform-origin: center;
-  animation: waveBar 1.8s ease-in-out infinite;
+[data-theme="dark"] .loading-pill {
+  background: linear-gradient(
+    90deg,
+    var(--primary-light) 0%,
+    rgba(56, 189, 248, 0.26) 50%,
+    var(--primary-light) 100%
+  );
+  background-size: 220% 100%;
 }
 
-.loading-wave span:nth-child(2) {
-  animation-delay: 0.25s;
-}
-
-.loading-wave span:nth-child(3) {
-  margin-right: 0;
-  animation-delay: 0.5s;
-}
-
-@keyframes waveBar {
-  0%, 100% {
-    transform: scaleY(0.42);
-    opacity: 0.45;
-  }
-  50% {
-    transform: scaleY(1);
-    opacity: 0.85;
-  }
+@keyframes gentleShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
 }
 
 /* 模型管理与下载面板现代化卡片 */

@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.6.1';
-import { renderMarkdown } from './markdown.js?v=2.6.1';
+import { cleanPdfText } from './text_cleaner.js?v=2.6.2';
+import { renderMarkdown } from './markdown.js?v=2.6.2';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -212,6 +212,7 @@ function initDOMElements() {
   DOM.sourceLangSelect = document.getElementById('sourceLangSelect');
   DOM.targetLangSelect = document.getElementById('targetLangSelect');
   DOM.modeSelect = document.getElementById('modeSelect');
+  DOM.translationWorkspace = document.getElementById('translationWorkspace');
   DOM.swapCenterBtn = document.getElementById('swapCenterBtn');
   
   DOM.charCount = document.getElementById('charCount');
@@ -225,6 +226,7 @@ function initDOMElements() {
   DOM.cleanBtn = document.getElementById('cleanBtn');
   DOM.clearBtn = document.getElementById('clearBtn');
   DOM.pasteBtn = document.getElementById('pasteBtn');
+  DOM.useTargetAsSourceBtn = document.getElementById('useTargetAsSourceBtn');
   DOM.copySourceBtn = document.getElementById('copySourceBtn');
   DOM.copyTargetBtn = document.getElementById('copyTargetBtn');
   DOM.speakSourceBtn = document.getElementById('speakSourceBtn');
@@ -367,6 +369,7 @@ async function loadServerSettings() {
     applyParsedSettings(serverCfg);
     applyTheme(STATE.theme, false);
     syncSettingsControls();
+    updateSwapButtonVisibility();
     updateModeUI();
     updateCharCount();
     saveLocalSettings();
@@ -463,6 +466,56 @@ function isDictionaryCandidate(text) {
   return false;
 }
 
+function updateSwapButtonVisibility() {
+  const bothSmart = STATE.sourceLang === 'auto' && STATE.targetLang === 'smart';
+  if (DOM.swapCenterBtn) {
+    DOM.swapCenterBtn.classList.toggle('is-hidden', bothSmart);
+  }
+  if (DOM.translationWorkspace) {
+    DOM.translationWorkspace.classList.toggle('no-swap', bothSmart);
+  }
+}
+
+function updateTargetActions() {
+  if (DOM.useTargetAsSourceBtn) {
+    const hasTarget = Boolean(STATE.targetText && STATE.targetText.trim());
+    DOM.useTargetAsSourceBtn.style.display = hasTarget ? 'inline-flex' : 'none';
+  }
+}
+
+function useTargetAsSource() {
+  const text = (STATE.targetText || '').trim();
+  if (!text) return;
+
+  // 若指定了非自动语种，将目标语种带入源语种方向；双智能模式则保持自动识别与智能选择
+  const bothSmart = STATE.sourceLang === 'auto' && STATE.targetLang === 'smart';
+  if (!bothSmart) {
+    const oldSrc = STATE.sourceLang;
+    const oldTgt = STATE.targetLang;
+    if (oldTgt === 'smart' || oldTgt === 'auto') {
+      STATE.sourceLang = STATE.resolvedTargetLang || 'auto';
+      STATE.targetLang = oldSrc === 'auto' ? 'smart' : oldSrc;
+    } else {
+      STATE.sourceLang = oldTgt;
+      STATE.targetLang = oldSrc === 'auto' ? (STATE.resolvedTargetLang === 'en' ? 'zh-Hans' : 'en') : oldSrc;
+    }
+    if (DOM.sourceLangSelect) DOM.sourceLangSelect.value = STATE.sourceLang;
+    if (DOM.targetLangSelect) DOM.targetLangSelect.value = STATE.targetLang;
+    updateSwapButtonVisibility();
+  }
+
+  STATE.sourceText = text;
+  DOM.sourceTextarea.value = text;
+  STATE.targetText = '';
+  DOM.targetOutput.textContent = '';
+  DOM.targetOutput.classList.remove('md-content');
+  updateCharCount();
+  updateTargetActions();
+  updateModeUI();
+  saveSettings();
+  scheduleTranslate(true);
+}
+
 // 更新界面模式指示
 function updateModeUI(resolvedMode) {
   const currentMode = resolvedMode || STATE.mode;
@@ -515,6 +568,8 @@ async function executeStreamTranslate() {
 
   const sessionId = ++STATE.activeSessionId;
   STATE.isTranslating = true;
+  STATE.targetText = '';
+  updateTargetActions();
   DOM.loadingSpinner.style.display = 'inline-block';
   DOM.targetOutput.textContent = '';
   DOM.targetOutput.classList.remove('md-content');
@@ -669,6 +724,7 @@ async function executeStreamTranslate() {
 
     if (STATE.activeSessionId === sessionId) {
       STATE.targetText = receivedText;
+      updateTargetActions();
       DOM.translateSpeed.textContent = formatElapsedLabel(performance.now() - startTime, receivedText.length, true);
       addHistoryItem(text, receivedText, STATE.sourceLang, resolvedTargetLang);
     }
@@ -778,6 +834,7 @@ function renderHistory(force = false) {
         DOM.targetLangSelect.value = item.tgtLang;
       }
       updateCharCount();
+      updateSwapButtonVisibility();
       updateModeUI();
       DOM.historyDrawer.parentElement.classList.remove('active');
       scheduleTranslate(true);
@@ -853,6 +910,7 @@ function handleSwap() {
     : oldSrcLang;
   DOM.sourceLangSelect.value = STATE.sourceLang;
   DOM.targetLangSelect.value = STATE.targetLang;
+  updateSwapButtonVisibility();
 
   // 对调内容
   const oldTarget = STATE.targetText;
@@ -1487,6 +1545,8 @@ export function initApp() {
   loadSettings();
   applyTheme(STATE.theme, false);
   syncSettingsControls();
+  updateSwapButtonVisibility();
+  updateTargetActions();
 
   updateModeUI();
   updateCharCount();
@@ -1564,18 +1624,23 @@ export function initApp() {
   // 语言选择
   DOM.sourceLangSelect.addEventListener('change', (e) => {
     STATE.sourceLang = e.target.value;
+    updateSwapButtonVisibility();
     saveSettings();
     if (STATE.sourceText.trim()) scheduleTranslate(true);
   });
 
   DOM.targetLangSelect.addEventListener('change', (e) => {
     STATE.targetLang = e.target.value;
+    updateSwapButtonVisibility();
     saveSettings();
     if (STATE.sourceText.trim()) scheduleTranslate(true);
   });
 
-  // 互换按钮
+  // 互换与设为原文按钮
   DOM.swapCenterBtn.addEventListener('click', handleSwap);
+  if (DOM.useTargetAsSourceBtn) {
+    DOM.useTargetAsSourceBtn.addEventListener('click', useTargetAsSource);
+  }
 
   // 清洗按钮 (手动模式)
   DOM.cleanBtn.addEventListener('click', () => {
@@ -1602,6 +1667,7 @@ export function initApp() {
     DOM.targetOutput.classList.remove('md-content');
     DOM.translateSpeed.textContent = '';
     updateCharCount();
+    updateTargetActions();
     updateModeUI();
   });
 

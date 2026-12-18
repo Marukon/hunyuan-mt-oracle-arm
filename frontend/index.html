@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=2.6.1">
-  <link rel="stylesheet" href="style.css?v=2.6.1">
+  <link rel="icon" href="favicon.ico?v=2.6.2">
+  <link rel="stylesheet" href="style.css?v=2.6.2">
 </head>
 <body>
 
@@ -13,7 +13,7 @@
   <header class="app-header">
     <div class="brand-area">
       <div class="brand-logo">
-        <img src="favicon.ico?v=2.6.1" alt="Hunyuan MT Translator" width="38" height="38">
+        <img src="favicon.ico?v=2.6.2" alt="Hunyuan MT Translator" width="38" height="38">
       </div>
       <div>
         <div style="display:flex;align-items:center;gap:0.5rem;">
@@ -50,7 +50,7 @@
 
   <!-- 主翻译工作台 -->
   <main class="main-container">
-    <div class="translation-workspace">
+    <div class="translation-workspace no-swap" id="translationWorkspace">
       
       <!-- 原文输入卡片 (左卡片) -->
       <section class="card-box f-ring">
@@ -112,8 +112,8 @@
         </div>
       </section>
 
-      <!-- 居中互换按钮 -->
-      <button class="swap-center-btn" id="swapCenterBtn" title="对调语言与内容" aria-label="对调源语言与目标语言">
+      <!-- 居中互换按钮（两侧同为自动/智能选择时自动隐藏） -->
+      <button class="swap-center-btn is-hidden" id="swapCenterBtn" title="对调语言与内容" aria-label="对调源语言与目标语言">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/>
         </svg>
@@ -130,7 +130,7 @@
             </select>
 
             <span id="targetTitle" style="display:none;font-weight:600;font-size:0.9rem;"></span>
-            <span class="loading-wave" id="loadingSpinner" aria-hidden="true" style="display:none;"><span></span><span></span><span></span></span>
+            <span class="loading-pill" id="loadingSpinner" aria-hidden="true" style="display:none;">生成中</span>
           </div>
 
           <div class="toolbar-right">
@@ -143,7 +143,12 @@
 
         <!-- 卡片底部工具栏 -->
         <div class="card-toolbar-bottom">
-          <div class="toolbar-left"></div>
+          <div class="toolbar-left">
+            <button class="btn btn-sm" id="useTargetAsSourceBtn" title="将当前译文填回左侧作为原文继续翻译" style="display:none;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+              <span>设为原文</span>
+            </button>
+          </div>
           <div class="toolbar-right">
             <button class="btn btn-sm btn-icon" id="speakTargetBtn" title="语音朗读译文" aria-label="语音朗读译文">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
@@ -425,6 +430,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.6.1"></script>
+  <script type="module" src="app.js?v=2.6.2"></script>
 </body>
 </html>

@@ -274,7 +274,8 @@ def detect_script(text: str) -> str:
         return "ja"
     if ko > 0:
         return "ko"
-    if cjk > 0 and cjk > latin:
+    # 中英混排技术文本中单个英文词通常含 4~10 个字母，按词密度加权判断主语系
+    if cjk > 0 and cjk * 3 > latin:
         return "zh"
     if cyrillic > latin:
         return "ru"
