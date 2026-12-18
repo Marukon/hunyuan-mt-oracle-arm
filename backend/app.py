@@ -3,35 +3,23 @@
 专为 Linux Debian 13 ARM64 环境深度优化，支持前后端分离与全功能流式 SSE 翻译
 """
 import os
+import re
 import glob
 import time
 import json
+import shutil
 import asyncio
-from typing import Optional, Dict, Any
-from fastapi import FastAPI, Request, BackgroundTasks, HTTPException
+from contextlib import asynccontextmanager
+from typing import Optional, Dict, Any, List
+from fastapi import FastAPI, BackgroundTasks, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse, FileResponse
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from hunyuan_engine import HunyuanEngine
 from hardware_arm import get_full_hardware_report, get_arm_cpu_info, get_debian_arm_recommendations
 from text_cleaner import clean_academic_pdf_text
-
-app = FastAPI(
-    title="Hunyuan MT Oracle ARM · 翻译服务端",
-    description="面向 Debian 13 (ARM64) 的本地化翻译服务：ARM NEON 加速推理、学术级 PDF 文本清洗、三模合一调度与词典深度解析",
-    version="1.5.4"
-)
-
-# 允许跨域请求 (CORS) 确保前后端分离模式畅通
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 # 基础目录配置
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -44,8 +32,72 @@ os.makedirs(MODELS_DIR, exist_ok=True)
 LLAMA_SERVER_URL = os.getenv("LLAMA_SERVER_URL", "http://127.0.0.1:10800")
 engine = HunyuanEngine(llama_server_url=LLAMA_SERVER_URL)
 
-# 模型下载状态记录
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await engine.aclose()
+
+
+app = FastAPI(
+    title="Hunyuan MT Oracle ARM · 翻译服务端",
+    description="面向 Debian 13 (ARM64) 的本地化混元 Hy-MT3 翻译服务：ARM NEON / KleidiAI 加速、aria2 多线程模型下载、学术级 PDF 清洗与三模合一调度",
+    version="2.0.0",
+    lifespan=lifespan,
+)
+
+# 允许跨域请求 (CORS) 确保前后端分离模式畅通
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 模型下载状态与进程记录
 download_tasks: Dict[str, Dict[str, Any]] = {}
+download_processes: Dict[str, asyncio.subprocess.Process] = {}
+
+# Hy-MT3 官方 GGUF 预设清单（HuggingFace + ModelScope 双源）
+HYMT3_MODEL_PRESETS = [
+    {
+        "id": "hy-mt3-1.8b-q4_k_m",
+        "name": "Hy-MT3-1.8B-Q4_K_M",
+        "filename": "Hy-MT3-1.8B-Q4_K_M.gguf",
+        "size_label": "~1.35 GB",
+        "desc": "轻量首选 · 4GB+ 内存适用（支持 102 语种）",
+        "hf_url": "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf",
+        "ms_url": "https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/master/Hy-MT3-1.8B-Q4_K_M.gguf",
+    },
+    {
+        "id": "hy-mt3-1.8b-q8_0",
+        "name": "Hy-MT3-1.8B-Q8_0",
+        "filename": "Hy-MT3-1.8B-Q8_0.gguf",
+        "size_label": "~1.91 GB",
+        "desc": "高精度轻量版 · 4GB+ 内存适用",
+        "hf_url": "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q8_0.gguf",
+        "ms_url": "https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/master/Hy-MT3-1.8B-Q8_0.gguf",
+    },
+    {
+        "id": "hy-mt3-7b-q4_k_m",
+        "name": "Hy-MT3-7B-Q4_K_M",
+        "filename": "Hy-MT3-7B-Q4_K_M.gguf",
+        "size_label": "~3.87 GB",
+        "desc": "均衡旗舰版 · 8GB+ 内存适用",
+        "hf_url": "https://huggingface.co/tencent/Hy-MT3-7B-GGUF/resolve/main/Hy-MT3-7B-Q4_K_M.gguf",
+        "ms_url": "https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-7B-GGUF/resolve/master/Hy-MT3-7B-Q4_K_M.gguf",
+    },
+    {
+        "id": "hy-mt3-30b-a3b-q4_k_m",
+        "name": "Hy-MT3-30B-A3B-Q4_K_M",
+        "filename": "Hy-MT3-30B-A3B-Q4_K_M.gguf",
+        "size_label": "~13.1 GB",
+        "desc": "MoE 旗舰版（激活 3B）· 24GB 内存适用",
+        "hf_url": "https://huggingface.co/tencent/Hy-MT3-30B-A3B-GGUF/resolve/main/Hy-MT3-30B-A3B-Q4_K_M.gguf",
+        "ms_url": "https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-30B-A3B-GGUF/resolve/master/Hy-MT3-30B-A3B-Q4_K_M.gguf",
+    },
+]
 
 # 请求体模型定义
 class TranslateRequest(BaseModel):
@@ -56,8 +108,13 @@ class TranslateRequest(BaseModel):
     show_phonetics: bool = False
     show_examples: bool = False
     transl_style: str = "general"  # "general"(通用) | "academic"(学术论文风格)
-    temperature: float = 0.3
-    top_p: float = 0.85
+    temperature: Optional[float] = None
+    top_p: Optional[float] = None
+    top_k: Optional[int] = None
+    repeat_penalty: Optional[float] = None
+    max_tokens: Optional[int] = None
+    glossary: Optional[List[Dict[str, str]]] = None
+    context: Optional[str] = None
 
 class CleanRequest(BaseModel):
     text: str
@@ -147,28 +204,71 @@ async def set_runtime_config(req: RuntimeConfigRequest):
 
     return {"applied": applied, "threads": req.threads, "message": message}
 
+_ARIA2_VERSION_CACHE: Optional[Dict[str, Any]] = None
+
+
+async def _get_aria2_info() -> Dict[str, Any]:
+    global _ARIA2_VERSION_CACHE
+    if _ARIA2_VERSION_CACHE is not None:
+        return _ARIA2_VERSION_CACHE
+    aria2_bin = shutil.which("aria2c")
+    if not aria2_bin:
+        _ARIA2_VERSION_CACHE = {"available": False, "version": None}
+        return _ARIA2_VERSION_CACHE
+    version = None
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            aria2_bin, "--version",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=5)
+        first_line = (stdout or b"").decode(errors="ignore").splitlines()[0]
+        m = re.search(r"aria2\s+version\s+([\d.]+)", first_line, re.IGNORECASE)
+        if m:
+            version = m.group(1)
+    except Exception:
+        pass
+    _ARIA2_VERSION_CACHE = {"available": True, "version": version}
+    return _ARIA2_VERSION_CACHE
+
+
 @app.get("/api/status")
 async def get_engine_status():
     """获取混元大模型与 llama-server 的运行状态"""
     is_ready = False
-    error_msg = ""
+    loaded_model = None
     try:
         res = await engine.client.get(f"{engine.llama_server_url}/health", timeout=2.0)
         if res.status_code == 200:
             is_ready = True
-    except Exception as e:
-        error_msg = str(e)
+            loaded_model = await engine.refresh_loaded_model()
+    except Exception:
+        pass
 
     # 扫描已安装的模型
-    model_files = [os.path.basename(p) for p in glob.glob(os.path.join(MODELS_DIR, "*.gguf"))]
+    model_files = sorted(
+        os.path.basename(p) for p in glob.glob(os.path.join(MODELS_DIR, "*.gguf"))
+    )
+    active_model = loaded_model or (
+        model_files[0] if model_files else "Hy-MT3-1.8B-Q4_K_M.gguf (等待装载)"
+    )
+    aria2_info = await _get_aria2_info()
 
     return {
         "status": "ready" if is_ready else "offline_preview",
         "llama_server_url": engine.llama_server_url,
         "is_ready": is_ready,
-        "current_model": model_files[0] if model_files else "Hy-MT2-1.8B-Q4_K_M.gguf (等待装载)",
+        "current_model": active_model,
+        "loaded_model": loaded_model,
         "models_available": model_files,
-        "message": "引擎就绪 (混元大模型 ARM NEON 加速)" if is_ready else "演示预览模式 (本地 llama-server 暂未就绪)"
+        "aria2": aria2_info,
+        "sampling_profile": engine.get_recommended_sampling(active_model),
+        "message": (
+            f"引擎就绪 ({os.path.basename(active_model)})"
+            if is_ready
+            else "演示预览模式 (本地 llama-server 暂未就绪)"
+        ),
     }
 
 @app.post("/api/clean")
@@ -198,7 +298,12 @@ async def stream_translate_api(req: TranslateRequest):
                 show_examples=req.show_examples,
                 transl_style=req.transl_style,
                 temperature=req.temperature,
-                top_p=req.top_p
+                top_p=req.top_p,
+                top_k=req.top_k,
+                repeat_penalty=req.repeat_penalty,
+                max_tokens=req.max_tokens,
+                glossary=req.glossary,
+                context=req.context,
             ):
                 if "delta" in chunk and chunk["delta"]:
                     token_count += len(chunk["delta"])
@@ -222,82 +327,241 @@ async def stream_translate_api(req: TranslateRequest):
         }
     )
 
+def _parse_size_to_bytes(size_str: str) -> int:
+    """将 aria2c 输出体积字符串 (如 128MiB / 1.35GB) 转换为字节数"""
+    m = re.match(r"^\s*([0-9.]+)\s*([A-Za-z]*)\s*$", size_str or "")
+    if not m:
+        return 0
+    val = float(m.group(1))
+    unit = m.group(2).lower()
+    multipliers = {
+        "": 1,
+        "b": 1,
+        "k": 1024,
+        "kb": 1000,
+        "kib": 1024,
+        "m": 1024 ** 2,
+        "mb": 1000 ** 2,
+        "mib": 1024 ** 2,
+        "g": 1024 ** 3,
+        "gb": 1000 ** 3,
+        "gib": 1024 ** 3,
+    }
+    return int(val * multipliers.get(unit, 1))
+
+
+_ARIA2_PROGRESS_RE = re.compile(
+    r"\[#\w+\s+([0-9.]+[A-Za-z]*)/([0-9.]+[A-Za-z]*)\((\d+)%\)"
+    r"(?:.*?DL:([0-9.]+[A-Za-z]*))?"
+    r"(?:.*?ETA:([^\s\]]+))?"
+)
+
+
 @app.get("/api/models")
 async def list_models():
-    """列出 models/ 目录下的可用 GGUF 模型"""
+    """列出 models/ 目录下的可用 GGUF 模型、预设与下载任务"""
     files = []
-    for p in glob.glob(os.path.join(MODELS_DIR, "*.gguf")):
+    for p in sorted(glob.glob(os.path.join(MODELS_DIR, "*.gguf"))):
         size_bytes = os.path.getsize(p)
         size_mb = round(size_bytes / (1024 * 1024), 1)
         files.append({
             "filename": os.path.basename(p),
             "size_mb": size_mb,
-            "path": p
+            "path": p,
         })
+    aria2_info = await _get_aria2_info()
     return {
         "models_dir": MODELS_DIR,
         "models": files,
-        "downloads": download_tasks
+        "presets": HYMT3_MODEL_PRESETS,
+        "aria2": aria2_info,
+        "downloads": download_tasks,
     }
 
-async def run_download_task(task_id: str, url: str, target_path: str):
-    """后台多线程/分段下载任务"""
+
+async def _download_with_aria2(task_id: str, url: str, target_path: str, aria2c_path: str) -> bool:
+    """使用 aria2c 16 线程断点续传下载模型，并解析实时进度"""
+    task = download_tasks[task_id]
+    task["downloader"] = "aria2c"
+    cmd = [
+        aria2c_path,
+        "-c",
+        "-x", "16",
+        "-s", "16",
+        "-k", "1M",
+        "--file-allocation=none",
+        "--allow-overwrite=true",
+        "--auto-file-renaming=false",
+        "--max-tries=5",
+        "--retry-wait=3",
+        "--connect-timeout=15",
+        "--timeout=60",
+        "--summary-interval=1",
+        "--console-log-level=notice",
+        "-d", os.path.dirname(target_path),
+        "-o", os.path.basename(target_path),
+        url,
+    ]
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    download_processes[task_id] = proc
+    last_lines: List[str] = []
+    buf = ""
+
+    try:
+        assert proc.stdout is not None
+        while True:
+            chunk = await proc.stdout.read(1024)
+            if not chunk:
+                break
+            buf += chunk.decode("utf-8", errors="ignore")
+            parts = re.split(r"[\r\n]+", buf)
+            buf = parts.pop()
+            for line in parts:
+                line = line.strip()
+                if not line:
+                    continue
+                last_lines.append(line)
+                if len(last_lines) > 10:
+                    last_lines.pop(0)
+                m = _ARIA2_PROGRESS_RE.search(line)
+                if m:
+                    dl_bytes = _parse_size_to_bytes(m.group(1))
+                    tot_bytes = _parse_size_to_bytes(m.group(2))
+                    pct = float(m.group(3))
+                    speed = m.group(4) or ""
+                    eta = m.group(5) or ""
+                    if dl_bytes > 0:
+                        task["downloaded_bytes"] = dl_bytes
+                    if tot_bytes > 0:
+                        task["total_bytes"] = tot_bytes
+                    task["progress"] = pct
+                    task["speed"] = f"{speed}/s" if speed else ""
+                    task["eta"] = eta
+
+        rc = await proc.wait()
+        if task.get("status") == "cancelled":
+            return True
+        if rc == 0 and os.path.exists(target_path) and os.path.getsize(target_path) > 0:
+            final_size = os.path.getsize(target_path)
+            task["downloaded_bytes"] = final_size
+            task["total_bytes"] = final_size
+            task["progress"] = 100.0
+            task["speed"] = ""
+            task["eta"] = "0s"
+            task["status"] = "completed"
+            return True
+
+        task["status"] = "failed"
+        task["error"] = last_lines[-1] if last_lines else f"aria2c exited with code {rc}"
+        return False
+    finally:
+        download_processes.pop(task_id, None)
+
+
+async def _download_with_httpx(task_id: str, url: str, target_path: str):
+    """降级方案：当系统未安装 aria2c 时使用 httpx 流式下载"""
     import httpx
+
+    task = download_tasks[task_id]
+    task["downloader"] = "httpx"
+    async with httpx.AsyncClient(follow_redirects=True, timeout=None) as client:
+        async with client.stream("GET", url) as resp:
+            if resp.status_code != 200:
+                task["status"] = "failed"
+                task["error"] = f"HTTP {resp.status_code}"
+                return
+
+            total_size = int(resp.headers.get("content-length", 0))
+            task["total_bytes"] = total_size
+            downloaded = 0
+            started = time.time()
+
+            with open(target_path, "wb") as f:
+                async for chunk in resp.aiter_bytes(chunk_size=1024 * 1024):
+                    if task.get("status") == "cancelled":
+                        return
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    task["downloaded_bytes"] = downloaded
+                    elapsed = max(0.1, time.time() - started)
+                    mb_s = downloaded / (1024 * 1024) / elapsed
+                    task["speed"] = f"{mb_s:.1f}MiB/s"
+                    if total_size > 0:
+                        task["progress"] = round(downloaded / total_size * 100, 1)
+
+    task["status"] = "completed"
+    task["progress"] = 100.0
+
+
+async def run_download_task(task_id: str, url: str, target_path: str):
+    """后台多线程模型下载任务（优先 aria2c，缺失时降级 httpx）"""
     try:
         download_tasks[task_id]["status"] = "downloading"
-        async with httpx.AsyncClient(follow_redirects=True, timeout=None) as client:
-            async with client.stream("GET", url) as resp:
-                if resp.status_code != 200:
-                    download_tasks[task_id]["status"] = "failed"
-                    download_tasks[task_id]["error"] = f"HTTP {resp.status_code}"
-                    return
-
-                total_size = int(resp.headers.get("content-length", 0))
-                download_tasks[task_id]["total_bytes"] = total_size
-                downloaded = 0
-
-                with open(target_path, "wb") as f:
-                    async for chunk in resp.aiter_bytes(chunk_size=1024 * 1024):
-                        f.write(chunk)
-                        downloaded += len(chunk)
-                        download_tasks[task_id]["downloaded_bytes"] = downloaded
-                        if total_size > 0:
-                            download_tasks[task_id]["progress"] = round(downloaded / total_size * 100, 1)
-
-        download_tasks[task_id]["status"] = "completed"
-        download_tasks[task_id]["progress"] = 100.0
+        aria2c_path = shutil.which("aria2c")
+        if aria2c_path:
+            await _download_with_aria2(task_id, url, target_path, aria2c_path)
+        else:
+            await _download_with_httpx(task_id, url, target_path)
     except Exception as e:
-        download_tasks[task_id]["status"] = "failed"
-        download_tasks[task_id]["error"] = str(e)
+        if download_tasks[task_id].get("status") != "cancelled":
+            download_tasks[task_id]["status"] = "failed"
+            download_tasks[task_id]["error"] = str(e)
+
 
 @app.post("/api/models/download")
 async def start_model_download(req: DownloadRequest, background_tasks: BackgroundTasks):
-    """触发直链模型下载"""
+    """触发直链模型下载 (优先使用 aria2c 16 线程断点续传)"""
     url = req.url.strip()
-    if not url:
-        raise HTTPException(status_code=400, detail="URL cannot be empty")
+    if not url or not (url.startswith("http://") or url.startswith("https://")):
+        raise HTTPException(status_code=400, detail="请输入有效的 http(s) GGUF 下载直链")
 
-    filename = req.filename
-    if not filename:
-        # 从 URL 解析文件名
-        filename = url.split("?")[0].split("/")[-1]
-        if not filename.endswith(".gguf"):
-            filename += ".gguf"
+    raw_name = (req.filename or "").strip() or url.split("?")[0].split("/")[-1]
+    filename = os.path.basename(raw_name)
+    if not filename or filename in (".", ".."):
+        filename = f"model-{int(time.time())}.gguf"
+    if not filename.endswith(".gguf"):
+        filename += ".gguf"
 
     target_path = os.path.join(MODELS_DIR, filename)
-    task_id = str(int(time.time()))
+    task_id = str(int(time.time() * 1000))
+    aria2_info = await _get_aria2_info()
     download_tasks[task_id] = {
         "id": task_id,
         "url": url,
         "filename": filename,
         "status": "pending",
+        "downloader": "aria2c" if aria2_info["available"] else "httpx",
         "progress": 0.0,
         "downloaded_bytes": 0,
-        "total_bytes": 0
+        "total_bytes": 0,
+        "speed": "",
+        "eta": "",
     }
 
     background_tasks.add_task(run_download_task, task_id, url, target_path)
-    return {"task_id": task_id, "message": "下载任务已提交", "filename": filename}
+    return {
+        "task_id": task_id,
+        "message": f"下载任务已提交 ({download_tasks[task_id]['downloader']})",
+        "filename": filename,
+        "downloader": download_tasks[task_id]["downloader"],
+    }
+
+
+@app.post("/api/models/download/{task_id}/cancel")
+async def cancel_model_download(task_id: str):
+    """取消正在进行的模型下载任务"""
+    task = download_tasks.get(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="下载任务不存在")
+    task["status"] = "cancelled"
+    proc = download_processes.get(task_id)
+    if proc and proc.returncode is None:
+        proc.terminate()
+    return {"task_id": task_id, "status": "cancelled", "message": "已取消下载"}
 
 # ---------------------------------------------------------------------------
 # 静态前端托管开关

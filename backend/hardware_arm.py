@@ -106,16 +106,20 @@ def get_debian_arm_recommendations() -> Dict[str, Any]:
     recommended_threads = max(1, threads - 1 if threads <= 4 else threads - 2)
     
     if mem_info["total_mb"] >= 16384:
-        recommended_ctx = 4096
-        model_tier = "可顺畅装载混元 1.8B 全系列及 7B 旗舰模型"
+        recommended_ctx = 8192
+        model_tier = "可顺畅装载 Hy-MT3-1.8B / Hy-MT3-7B（24GB 内存亦可运行 Hy-MT3-30B-A3B Q4_K_M）"
     elif mem_info["total_mb"] >= 4096:
-        recommended_ctx = 2048
-        model_tier = "推荐运行 Hy-MT2-1.8B-Q4_K_M (模型占用约 1.05GB 内存)"
+        recommended_ctx = 4096
+        model_tier = "推荐运行 Hy-MT3-1.8B-Q4_K_M (模型体积约 1.35 GB)"
     else:
-        recommended_ctx = 1024
-        model_tier = "推荐运行极度轻量模型或开启 AngelSlim 极端量化"
+        recommended_ctx = 2048
+        model_tier = "推荐运行 Hy-MT3-1.8B-Q4_K_M 或开启 AngelSlim 极端量化"
 
-    neon_tip = "已检测到 ARM NEON 硬件向量加速：llama.cpp 启用 128 位 NEON 汇编内核，推理速度提升 2~3 倍！" if cpu_info["features"]["neon_asimd"] else "推荐在编译 llama.cpp 时指定 -DGGML_CPU_AARCH64=ON"
+    neon_tip = (
+        "已检测到 ARM NEON 硬件向量加速：llama.cpp 启用 GGML_NATIVE + KleidiAI 优化内核，推理速度显著提升！"
+        if cpu_info["features"]["neon_asimd"]
+        else "推荐在 ARM64 编译 llama.cpp 时启用 -DGGML_NATIVE=ON -DGGML_CPU_KLEIDIAI=ON"
+    )
 
     return {
         "recommended_threads": recommended_threads,

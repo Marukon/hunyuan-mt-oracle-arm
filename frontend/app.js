@@ -2,8 +2,162 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=1.5.4';
-import { renderMarkdown } from './markdown.js?v=1.5.4';
+import { cleanPdfText } from './text_cleaner.js?v=2.0.0';
+import { renderMarkdown } from './markdown.js?v=2.0.0';
+
+// Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
+const HYMT3_LANGUAGE_GROUPS = [
+  {
+    label: '常用语言',
+    options: [
+      { code: 'en', label: 'English (英语)' },
+      { code: 'zh-Hans', label: '简体中文' },
+      { code: 'zh-Hant', label: '繁体中文' },
+      { code: 'ja', label: '日本語 (日语)' },
+      { code: 'ko', label: '한국어 (韩语)' },
+      { code: 'fr', label: 'Français (法语)' },
+      { code: 'de', label: 'Deutsch (德语)' },
+      { code: 'es', label: 'Español (西班牙语)' },
+      { code: 'ru', label: 'Русский (俄语)' },
+      { code: 'pt', label: 'Português (葡萄牙语)' },
+      { code: 'it', label: 'Italiano (意大利语)' },
+      { code: 'ar', label: 'العربية (阿拉伯语)' }
+    ]
+  },
+  {
+    label: '亚洲与国内方言 / 民族语言',
+    options: [
+      { code: 'yue', label: '粤语 (Cantonese)' },
+      { code: 'bo', label: '藏语 (Tibetan)' },
+      { code: 'ug', label: '维吾尔语 (Uyghur)' },
+      { code: 'mn', label: '传统蒙古语 (Traditional Mongolian)' },
+      { code: 'mn-Cyrl', label: '西里尔蒙古语 (Cyrillic Mongolian)' },
+      { code: 'kk', label: '阿拉伯字母哈萨克语 (Arabic Kazakh)' },
+      { code: 'kk-Cyrl', label: '西里尔哈萨克语 (Cyrillic Kazakh)' },
+      { code: 'th', label: 'ไทย (泰语)' },
+      { code: 'vi', label: 'Tiếng Việt (越南语)' },
+      { code: 'id', label: 'Bahasa Indonesia (印尼语)' },
+      { code: 'ms', label: 'Bahasa Melayu (马来语)' },
+      { code: 'tl', label: 'Filipino (菲律宾语)' },
+      { code: 'hi', label: 'हिन्दी (印地语)' },
+      { code: 'bn', label: 'বাংলা (孟加拉语)' },
+      { code: 'ur', label: 'اردو (乌尔都语)' },
+      { code: 'ta', label: 'தமிழ் (泰米尔语)' },
+      { code: 'te', label: 'తెలుగు (泰卢固语)' },
+      { code: 'mr', label: 'मराठी (马拉地语)' },
+      { code: 'gu', label: 'ગુજરાતી (古吉拉特语)' },
+      { code: 'kn', label: 'ಕನ್ನಡ (卡纳达语)' },
+      { code: 'ml', label: 'മലയാളം (马拉雅拉姆语)' },
+      { code: 'pa', label: 'ਪੰਜਾਬੀ (旁遮普语)' },
+      { code: 'or', label: 'ଓଡ଼ିଆ (奥里亚语)' },
+      { code: 'as', label: 'অসমীয়া (阿萨姆语)' },
+      { code: 'sd', label: 'سنڌي (信德语)' },
+      { code: 'ne', label: 'नेपाली (尼泊尔语)' },
+      { code: 'si', label: 'සිංහල (僧伽罗语)' },
+      { code: 'sa', label: 'संस्कृतम् (梵语)' },
+      { code: 'my', label: 'မြန်မာဘာသာ (缅甸语)' },
+      { code: 'km', label: 'ភាសាខ្មែរ (高棉语)' },
+      { code: 'lo', label: 'ລາວ (老挝语)' },
+      { code: 'jv', label: 'Basa Jawa (爪哇语)' },
+      { code: 'su', label: 'Basa Sunda (巽他语)' },
+      { code: 'ceb', label: 'Cebuano (宿务语)' },
+      { code: 'war', label: 'Waray (瓦瑞语)' }
+    ]
+  },
+  {
+    label: '欧洲语言',
+    options: [
+      { code: 'nl', label: 'Nederlands (荷兰语)' },
+      { code: 'pl', label: 'Polski (波兰语)' },
+      { code: 'uk', label: 'Українська (乌克兰语)' },
+      { code: 'cs', label: 'Čeština (捷克语)' },
+      { code: 'el', label: 'Ελληνικά (希腊语)' },
+      { code: 'ro', label: 'Română (罗马尼亚语)' },
+      { code: 'hu', label: 'Magyar (匈牙利语)' },
+      { code: 'sv', label: 'Svenska (瑞典语)' },
+      { code: 'da', label: 'Dansk (丹麦语)' },
+      { code: 'nb', label: 'Norsk Bokmål (挪威语)' },
+      { code: 'nn', label: 'Norsk Nynorsk (新挪威语)' },
+      { code: 'fi', label: 'Suomi (芬兰语)' },
+      { code: 'is', label: 'Íslenska (冰岛语)' },
+      { code: 'bg', label: 'Български (保加利亚语)' },
+      { code: 'sr', label: 'Српски (塞尔维亚语)' },
+      { code: 'hr', label: 'Hrvatski (克罗地亚语)' },
+      { code: 'sk', label: 'Slovenčina (斯洛伐克语)' },
+      { code: 'sl', label: 'Slovenščina (斯洛文尼亚语)' },
+      { code: 'sq', label: 'Shqip (阿尔巴尼亚语)' },
+      { code: 'mk', label: 'Македонски (马其顿语)' },
+      { code: 'be', label: 'Беларуская (白俄罗斯语)' },
+      { code: 'lt', label: 'Lietuvių (立陶宛语)' },
+      { code: 'lv', label: 'Latviešu (拉脱维亚语)' },
+      { code: 'et', label: 'Eesti (爱沙尼亚语)' },
+      { code: 'ga', label: 'Gaeilge (爱尔兰语)' },
+      { code: 'gd', label: 'Gàidhlig (苏格兰盖尔语)' },
+      { code: 'cy', label: 'Cymraeg (威尔士语)' },
+      { code: 'ca', label: 'Català (加泰罗尼亚语)' },
+      { code: 'gl', label: 'Galego (加利西亚语)' },
+      { code: 'eu', label: 'Euskara (巴斯克语)' },
+      { code: 'lb', label: 'Lëtzebuergesch (卢森堡语)' },
+      { code: 'mt', label: 'Malti (马耳他语)' },
+      { code: 'eo', label: 'Esperanto (世界语)' },
+      { code: 'yi', label: 'ייִדיש (意第绪语)' }
+    ]
+  },
+  {
+    label: '中东、中亚、非洲及其他语言',
+    options: [
+      { code: 'tr', label: 'Türkçe (土耳其语)' },
+      { code: 'fa', label: 'فارسی (波斯语)' },
+      { code: 'he', label: 'עברית (希伯来语)' },
+      { code: 'hy', label: 'Հայերեն (亚美尼亚语)' },
+      { code: 'ka', label: 'ქართული (格鲁吉亚语)' },
+      { code: 'az', label: 'Azərbaycan (阿塞拜疆语)' },
+      { code: 'uz', label: 'Oʻzbek (乌兹别克语)' },
+      { code: 'ky', label: 'Кыргызча (吉尔吉斯语)' },
+      { code: 'tk', label: 'Türkmen (土库曼语)' },
+      { code: 'tg', label: 'Тоҷикӣ (塔吉克语)' },
+      { code: 'tt', label: 'Татар (鞑靼语)' },
+      { code: 'ba', label: 'Башҡорт (巴什基尔语)' },
+      { code: 'ku', label: 'Kurdî (库尔德语)' },
+      { code: 'ckb', label: 'کوردیی ناوەندی (中库尔德语)' },
+      { code: 'ps', label: 'پښتو (普什图语)' },
+      { code: 'af', label: 'Afrikaans (南非荷兰语)' },
+      { code: 'sw', label: 'Kiswahili (斯瓦希里语)' },
+      { code: 'am', label: 'አማርኛ (阿姆哈拉语)' },
+      { code: 'so', label: 'Soomaali (索马里语)' },
+      { code: 'mg', label: 'Malagasy (马达加斯加语)' },
+      { code: 'ht', label: 'Kreyòl Ayisyen (海地克里奥尔语)' }
+    ]
+  }
+];
+
+function populateLanguageSelects() {
+  if (!DOM.sourceLangSelect || !DOM.targetLangSelect) return;
+
+  const fillSelect = (selectEl, includeAuto) => {
+    selectEl.innerHTML = '';
+    if (includeAuto) {
+      const autoOpt = document.createElement('option');
+      autoOpt.value = 'auto';
+      autoOpt.textContent = '🌐 自动检测语言';
+      selectEl.appendChild(autoOpt);
+    }
+    for (const group of HYMT3_LANGUAGE_GROUPS) {
+      const og = document.createElement('optgroup');
+      og.label = group.label;
+      for (const opt of group.options) {
+        const el = document.createElement('option');
+        el.value = opt.code;
+        el.textContent = opt.label;
+        og.appendChild(el);
+      }
+      selectEl.appendChild(og);
+    }
+  };
+
+  fillSelect(DOM.sourceLangSelect, true);
+  fillSelect(DOM.targetLangSelect, false);
+}
 
 // --- 全局配置与状态 ---
 const STATE = {
@@ -104,6 +258,9 @@ function initDOMElements() {
   DOM.modelList = document.getElementById('modelList');
   DOM.modelUrlInput = document.getElementById('modelUrlInput');
   DOM.startDownloadBtn = document.getElementById('startDownloadBtn');
+  DOM.aria2StatusBadge = document.getElementById('aria2StatusBadge');
+  DOM.modelPresets = document.getElementById('modelPresets');
+  DOM.downloadTasksList = document.getElementById('downloadTasksList');
 }
 
 // --- 本地存储持久化 ---
@@ -498,10 +655,24 @@ function speakText(text, lang) {
   if (!('speechSynthesis' in window) || !text) return;
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
-  if (lang && lang.startsWith('zh')) {
-    utterance.lang = 'zh-CN';
-  } else if (lang && lang.startsWith('en')) {
-    utterance.lang = 'en-US';
+  const ttsMap = {
+    'zh': 'zh-CN',
+    'zh-Hans': 'zh-CN',
+    'zh-Hant': 'zh-TW',
+    'yue': 'zh-HK',
+    'en': 'en-US',
+    'ja': 'ja-JP',
+    'ko': 'ko-KR',
+    'fr': 'fr-FR',
+    'de': 'de-DE',
+    'es': 'es-ES',
+    'ru': 'ru-RU',
+    'pt': 'pt-PT',
+    'it': 'it-IT',
+    'ar': 'ar-SA'
+  };
+  if (lang && lang !== 'auto') {
+    utterance.lang = ttsMap[lang] || lang;
   }
   window.speechSynthesis.speak(utterance);
 }
@@ -547,12 +718,23 @@ async function fetchHardwareInfo() {
   }
 }
 
+let lastLoggedStatus = '';
+
+function appendConsoleLog(line) {
+  if (!DOM.consoleLogs) return;
+  const now = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  DOM.consoleLogs.textContent += `\n[${now}] ${line}`;
+  DOM.consoleLogs.scrollTop = DOM.consoleLogs.scrollHeight;
+}
+
 // 获取引擎就绪状态
 async function checkEngineStatus() {
   try {
     const res = await fetch(`${API_BASE}/api/status`);
     if (!res.ok) return;
     const data = await res.json();
+
+    STATE.currentModel = data.current_model || '';
 
     if (data.is_ready) {
       DOM.engineStatusDot.className = 'status-dot';
@@ -561,9 +743,176 @@ async function checkEngineStatus() {
       DOM.engineStatusDot.className = 'status-dot yellow';
       DOM.engineStatusText.textContent = data.message;
     }
+
+    const summary = `${data.status}|${data.current_model}`;
+    if (summary !== lastLoggedStatus) {
+      lastLoggedStatus = summary;
+      const ariaInfo = data.aria2?.available ? `aria2 ${data.aria2.version || 'ready'}` : 'aria2 未安装(httpx降级)';
+      appendConsoleLog(`[Status] ${data.message} · 模型: ${data.current_model} · 下载器: ${ariaInfo}`);
+    }
   } catch (e) {
     DOM.engineStatusDot.className = 'status-dot red';
     DOM.engineStatusText.textContent = '服务端连接中断';
+  }
+}
+
+// --- 模型管理与 aria2 下载面板 ---
+let modelPollTimer = null;
+
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let idx = 0;
+  let val = bytes;
+  while (val >= 1024 && idx < units.length - 1) {
+    val /= 1024;
+    idx++;
+  }
+  return `${val.toFixed(idx >= 2 ? 2 : 0)} ${units[idx]}`;
+}
+
+async function loadModelsPanel() {
+  if (!DOM.modelList) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/models`);
+    if (!res.ok) return;
+    const data = await res.json();
+
+    if (DOM.aria2StatusBadge) {
+      if (data.aria2?.available) {
+        DOM.aria2StatusBadge.textContent = `⚡ aria2c ${data.aria2.version || ''} 就绪 (16线程)`;
+        DOM.aria2StatusBadge.style.color = 'var(--accent-teal)';
+      } else {
+        DOM.aria2StatusBadge.textContent = '未检测到 aria2c（使用 httpx 降级）';
+        DOM.aria2StatusBadge.style.color = 'var(--accent-amber)';
+      }
+    }
+
+    if (DOM.modelPresets && Array.isArray(data.presets)) {
+      DOM.modelPresets.innerHTML = '';
+      data.presets.forEach(preset => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.45rem 0.6rem;border-radius:0.6rem;border:1px solid var(--border-subtle);font-size:0.8rem;flex-wrap:wrap;';
+        row.innerHTML = `
+          <div>
+            <strong>${escapeHtml(preset.name)}</strong>
+            <span style="color:var(--text-dim);margin-left:0.35rem;">(${escapeHtml(preset.size_label)})</span>
+            <div style="color:var(--text-muted);font-size:0.75rem;">${escapeHtml(preset.desc)}</div>
+          </div>
+          <div style="display:flex;gap:0.35rem;">
+            <button class="btn btn-sm" data-url="${escapeHtml(preset.hf_url)}">HuggingFace</button>
+            <button class="btn btn-sm" data-url="${escapeHtml(preset.ms_url)}">ModelScope</button>
+          </div>
+        `;
+        row.querySelectorAll('button[data-url]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            if (DOM.modelUrlInput) DOM.modelUrlInput.value = btn.dataset.url;
+          });
+        });
+        DOM.modelPresets.appendChild(row);
+      });
+    }
+
+    // 渲染下载任务列表
+    const tasks = Object.values(data.downloads || {});
+    let hasActiveTask = false;
+    if (DOM.downloadTasksList) {
+      DOM.downloadTasksList.innerHTML = '';
+      tasks.slice().reverse().forEach(t => {
+        if (t.status === 'pending' || t.status === 'downloading') hasActiveTask = true;
+        const card = document.createElement('div');
+        card.style.cssText = 'padding:0.55rem 0.75rem;border-radius:0.6rem;border:1px solid var(--border-subtle);font-size:0.8rem;display:flex;flex-direction:column;gap:0.3rem;';
+        const statusLabel = {
+          pending: '准备中',
+          downloading: '下载中',
+          completed: '✅ 已完成',
+          failed: `❌ 失败: ${t.error || '未知错误'}`,
+          cancelled: '已取消'
+        }[t.status] || t.status;
+        const meta = [
+          t.downloader ? `[${t.downloader}]` : '',
+          t.total_bytes ? `${formatBytes(t.downloaded_bytes)} / ${formatBytes(t.total_bytes)}` : (t.downloaded_bytes ? formatBytes(t.downloaded_bytes) : ''),
+          t.speed || '',
+          t.eta ? `ETA ${t.eta}` : ''
+        ].filter(Boolean).join(' · ');
+
+        card.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <strong>${escapeHtml(t.filename)}</strong>
+            <span>${escapeHtml(statusLabel)} (${t.progress || 0}%)</span>
+          </div>
+          <div style="height:6px;border-radius:999px;background:var(--border-subtle);overflow:hidden;">
+            <div style="height:100%;width:${Math.min(100, t.progress || 0)}%;background:var(--primary);transition:width 0.3s;"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text-dim);font-size:0.75rem;">
+            <span>${escapeHtml(meta)}</span>
+            ${(t.status === 'pending' || t.status === 'downloading') ? `<button class="btn btn-sm" data-cancel="${escapeHtml(t.id)}" style="color:#ef4444;">取消</button>` : ''}
+          </div>
+        `;
+        const cancelBtn = card.querySelector('button[data-cancel]');
+        if (cancelBtn) {
+          cancelBtn.addEventListener('click', () => cancelModelDownload(t.id));
+        }
+        DOM.downloadTasksList.appendChild(card);
+      });
+    }
+
+    // 渲染本地模型列表
+    const models = data.models || [];
+    if (models.length === 0) {
+      DOM.modelList.textContent = 'models/ 目录下暂无 .gguf 模型，可通过上方预设或部署脚本下载。';
+    } else {
+      DOM.modelList.innerHTML = models.map(m => {
+        const sizeText = m.size_mb >= 1024 ? `${(m.size_mb / 1024).toFixed(2)} GB` : `${m.size_mb} MB`;
+        const isLoaded = STATE.currentModel && STATE.currentModel.includes(m.filename);
+        return `<div>• <strong>${escapeHtml(m.filename)}</strong> (${sizeText})${isLoaded ? ' <span style="color:var(--accent-teal);">[当前活跃]</span>' : ''}</div>`;
+      }).join('');
+    }
+
+    if (hasActiveTask && !modelPollTimer) {
+      modelPollTimer = setInterval(loadModelsPanel, 1500);
+    } else if (!hasActiveTask && modelPollTimer) {
+      clearInterval(modelPollTimer);
+      modelPollTimer = null;
+    }
+  } catch (e) {
+    console.error('加载模型列表失败:', e);
+  }
+}
+
+async function startModelDownload() {
+  if (!DOM.modelUrlInput) return;
+  const url = DOM.modelUrlInput.value.trim();
+  if (!url) return;
+
+  DOM.startDownloadBtn.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE}/api/models/download`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || '提交下载失败');
+    }
+    appendConsoleLog(`[Model] ${data.message}: ${data.filename}`);
+    await loadModelsPanel();
+  } catch (e) {
+    appendConsoleLog(`[Model Error] ${e.message}`);
+  } finally {
+    DOM.startDownloadBtn.disabled = false;
+  }
+}
+
+async function cancelModelDownload(taskId) {
+  try {
+    await fetch(`${API_BASE}/api/models/download/${encodeURIComponent(taskId)}/cancel`, {
+      method: 'POST'
+    });
+    await loadModelsPanel();
+  } catch (e) {
+    console.error('取消下载失败:', e);
   }
 }
 
@@ -612,6 +961,7 @@ async function applyThreadConfig() {
 // --- 初始化与事件监听绑定 ---
 export function initApp() {
   initDOMElements();
+  populateLanguageSelects();
   loadSettings();
   applyTheme(STATE.theme);
 
@@ -767,6 +1117,7 @@ export function initApp() {
     DOM.settingsModal.classList.add('active');
     fetchHardwareInfo();
     loadThreadConfig();
+    loadModelsPanel();
   });
   DOM.closeSettingsBtn.addEventListener('click', () => {
     DOM.settingsModal.classList.remove('active');
@@ -776,6 +1127,10 @@ export function initApp() {
       DOM.settingsModal.classList.remove('active');
     }
   });
+
+  if (DOM.startDownloadBtn) {
+    DOM.startDownloadBtn.addEventListener('click', startModelDownload);
+  }
 
   // 设置 Tab 切换
   document.querySelectorAll('.tab-btn').forEach(btn => {

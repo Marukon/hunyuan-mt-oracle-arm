@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Hunyuan MT Oracle ARM · 一键部署脚本 (Debian 13 / ARM64)
+# Hunyuan MT Oracle ARM · 一键部署与升级脚本 (Debian 13 / ARM64)
 #
-# 自动完成：编译 llama-server (ARM NEON) → 下载模型 (wget) → Python 虚拟环境
-#           → systemd 守护进程（llama-server + FastAPI）
+# 自动完成：编译最新 llama-server (ARM64 Native + KleidiAI) → aria2 多线程下载 Hy-MT3 模型
+#           → 升级 Python 虚拟环境 → systemd 守护进程（llama-server + FastAPI）
 #
 # 通信约定（单入口架构，仅由你自己的 Nginx 对外提供 80/443 域名）：
 #   - llama-server : 127.0.0.1:10800                            （仅内网，不对外暴露）
@@ -11,9 +11,11 @@
 #   - 静态前端     : 由你的 Nginx 直接读取 frontend/ 目录        （Nginx 托管）
 #
 # 用法：
-#   ./deploy_debian_arm.sh                     # 交互式，会询问是否下载模型
-#   ./deploy_debian_arm.sh --download-model    # 不询问，直接下载默认模型
+#   ./deploy_debian_arm.sh                     # 交互式，会询问是否下载 Hy-MT3 模型
+#   ./deploy_debian_arm.sh --download-model    # 不询问，直接下载默认 Hy-MT3-1.8B-Q4_K_M
 #   ./deploy_debian_arm.sh --no-download-model # 不询问，跳过下载（稍后手动放置）
+#   ./deploy_debian_arm.sh --upgrade-llama     # 强制拉取并重新编译最新 llama.cpp
+#   ./deploy_debian_arm.sh --ctx 8192          # 指定 llama-server 上下文长度
 #   ./deploy_debian_arm.sh --model-url <URL>   # 指定 GGUF 直链下载
 #   ./deploy_debian_arm.sh --model /path/x.gguf# 指定使用已有的本地模型文件
 #
@@ -39,16 +41,18 @@ WEB_RUNTIME_DIR="/run/hunyuan-web"
 WEB_SOCKET="$WEB_RUNTIME_DIR/hunyuan-web.sock"
 
 # ------------------------------------------------------------------------------
-# 默认模型下载直链（如官方仓库文件名有变，可用 --model-url 覆盖，或直接修改此处）
-#   HuggingFace 镜像 与 ModelScope 镜像，主链失败会自动尝试备用链
+# 默认模型下载直链（Hy-MT3-1.8B Q4_K_M，支持 102 语种）
+#   HuggingFace 与 ModelScope 双源，主链失败会自动尝试备用镜像
 # ------------------------------------------------------------------------------
-DEFAULT_MODEL_URL="https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf"
-FALLBACK_MODEL_URL="https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT2-1.8B-GGUF/resolve/master/Hy-MT2-1.8B-Q4_K_M.gguf"
+DEFAULT_MODEL_URL="https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf"
+FALLBACK_MODEL_URL="https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/master/Hy-MT3-1.8B-Q4_K_M.gguf"
 
 # 可选参数解析
 MODEL_ARG=""          # --model  指定使用已有的本地模型文件
 MODEL_URL_ARG=""      # --model-url 指定下载直链
 DOWNLOAD_MODE="ask"   # ask | yes | no
+UPGRADE_LLAMA="no"    # yes | no
+CTX_ARG=""            # --ctx 上下文长度覆盖
 while [ $# -gt 0 ]; do
     case "$1" in
         --model)             MODEL_ARG="$2"; shift 2 ;;
@@ -57,51 +61,78 @@ while [ $# -gt 0 ]; do
         --model-url=*)       MODEL_URL_ARG="${1#*=}"; shift ;;
         --download-model)    DOWNLOAD_MODE="yes"; shift ;;
         --no-download-model) DOWNLOAD_MODE="no";  shift ;;
+        --upgrade-llama|--rebuild-llama) UPGRADE_LLAMA="yes"; shift ;;
+        --ctx)               CTX_ARG="$2"; shift 2 ;;
+        --ctx=*)             CTX_ARG="${1#*=}"; shift ;;
         -h|--help)
-            sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) shift ;;
     esac
 done
 
-echo -e "${BLUE}==> Hunyuan MT Oracle ARM 后端部署 ($(uname -m))${NC}"
+echo -e "${BLUE}==> Hunyuan MT Oracle ARM 后端部署 / 升级 ($(uname -m))${NC}"
 mkdir -p "$MODELS_DIR" "$RUNTIMES_DIR"
 
-# ---------- 1. 构建依赖 ----------
-echo -e "${BLUE}==> [1/7] 安装构建依赖...${NC}"
+# ---------- 1. 构建与下载依赖 ----------
+echo -e "${BLUE}==> [1/7] 安装并升级构建依赖与 aria2...${NC}"
 sudo apt-get update -qq
-sudo apt-get install -y build-essential cmake git python3 python3-venv
+sudo apt-get install -y build-essential cmake git python3 python3-venv libssl-dev aria2 curl wget
+sudo apt-get install -y --only-upgrade aria2 >/dev/null 2>&1 || true
+if command -v aria2c >/dev/null 2>&1; then
+    echo -e "${GREEN}[✔] aria2 就绪：$(aria2c --version | head -n 1)${NC}"
+fi
 
 # ---------- 2. 编译 llama-server ----------
 LLAMA_BIN="$RUNTIMES_DIR/llama-server"
+if [ "$UPGRADE_LLAMA" = "yes" ] && [ -f "$LLAMA_BIN" ]; then
+    echo -e "${YELLOW}    检测到 --upgrade-llama，清理旧版 llama-server 并重新编译...${NC}"
+    rm -f "$LLAMA_BIN"
+fi
+
 if [ -f "$LLAMA_BIN" ]; then
-    echo -e "${GREEN}[✔] llama-server 已存在，跳过编译。如需重新编译，删除 runtimes/llama-server 后重新执行脚本。${NC}"
+    echo -e "${GREEN}[✔] llama-server 已存在，跳过编译。如需升级，加参数 --upgrade-llama 重新执行脚本。${NC}"
 else
-    echo -e "${BLUE}==> [2/7] 编译 llama-server...${NC}"
+    echo -e "${BLUE}==> [2/7] 编译最新 llama-server (静态链接)...${NC}"
     cd /tmp && rm -rf llama.cpp
     git clone --depth=1 https://github.com/ggml-org/llama.cpp.git
-    cd llama.cpp && mkdir build && cd build
+    cd llama.cpp
+
+    CMAKE_COMMON_FLAGS=(
+        -B build
+        -DCMAKE_BUILD_TYPE=Release
+        -DBUILD_SHARED_LIBS=OFF
+        -DGGML_NATIVE=ON
+        -DLLAMA_BUILD_TESTS=OFF
+        -DLLAMA_BUILD_TOOLS=OFF
+        -DLLAMA_BUILD_EXAMPLES=OFF
+        -DLLAMA_BUILD_SERVER=ON
+    )
 
     if [[ "$ARCH" == "aarch64" || "$ARCH" == "arm64" ]]; then
-        echo -e "${GREEN}    [ARM64] 启用 NEON 汇编加速 (-DGGML_CPU_AARCH64=ON)${NC}"
-        cmake .. -DGGML_CPU_AARCH64=ON -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF
+        echo -e "${GREEN}    [ARM64] 启用 GGML_NATIVE + Arm KleidiAI 加速内核${NC}"
+        if ! cmake "${CMAKE_COMMON_FLAGS[@]}" -DGGML_CPU_KLEIDIAI=ON; then
+            echo -e "${YELLOW}    [!] KleidiAI 拉取或配置失败，回退为标准 ARM64 Native 编译...${NC}"
+            rm -rf build
+            cmake "${CMAKE_COMMON_FLAGS[@]}"
+        fi
     else
-        cmake .. -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF
+        cmake "${CMAKE_COMMON_FLAGS[@]}"
     fi
 
-    cmake --build . -j$(nproc) --target llama-server
-    cp bin/llama-server "$LLAMA_BIN"
+    cmake --build build -j"$(nproc)" --target llama-server
+    cp build/bin/llama-server "$LLAMA_BIN"
     chmod +x "$LLAMA_BIN"
     echo -e "${GREEN}[✔] llama-server 编译完成：$LLAMA_BIN${NC}"
 fi
 
 # ---------- 3. 准备模型（不检索本地目录，直接询问是否下载） ----------
-echo -e "${BLUE}==> [3/7] 准备模型文件...${NC}"
+echo -e "${BLUE}==> [3/7] 准备 Hy-MT3 模型文件...${NC}"
 echo -e "    模型目录：$MODELS_DIR"
 
 MODEL_FILE=""
 
-# 下载到 models/ 目录；成功后把路径写入全局 MODEL_FILE
+# 使用 aria2c 16 线程下载到 models/ 目录（失败时自动回退 wget）
 download_model() {
     url="$1"
     name="$(basename "${url%%\?*}")"
@@ -109,7 +140,24 @@ download_model() {
     MODEL_FILE="$MODELS_DIR/$name"
     echo -e "${BLUE}    直链：$url${NC}"
     echo -e "${BLUE}    保存：$MODEL_FILE${NC}"
-    wget -c -O "$MODEL_FILE" "$url" || return 1
+
+    if command -v aria2c >/dev/null 2>&1; then
+        aria2c -c \
+            -x 16 -s 16 -k 1M \
+            --file-allocation=none \
+            --allow-overwrite=true \
+            --auto-file-renaming=false \
+            --max-tries=5 --retry-wait=3 \
+            --connect-timeout=15 --timeout=60 \
+            --summary-interval=5 \
+            -d "$MODELS_DIR" -o "$name" "$url" || {
+                echo -e "${YELLOW}    [!] aria2c 下载中断，尝试使用 wget 续传...${NC}"
+                wget -c -O "$MODEL_FILE" "$url" || return 1
+            }
+    else
+        wget -c -O "$MODEL_FILE" "$url" || return 1
+    fi
+
     if [ ! -s "$MODEL_FILE" ]; then
         echo -e "${YELLOW}    [!] 文件为空，判定下载失败${NC}"
         return 1
@@ -135,7 +183,7 @@ else
         *)
             if [ -t 0 ]; then
                 echo ""
-                echo -e "${YELLOW}    是否现在下载混元翻译模型（Hy-MT2-1.8B Q4_K_M，约 1.1 GB）？${NC}"
+                echo -e "${YELLOW}    是否现在下载混元翻译模型（Hy-MT3-1.8B Q4_K_M，约 1.35 GB）？${NC}"
                 printf "    下载模型？[Y/n] "
                 read -r answer
                 case "$answer" in
@@ -154,17 +202,15 @@ else
         if [ -n "$MODEL_URL_ARG" ]; then
             TARGET_URL="$MODEL_URL_ARG"
         elif [ -t 0 ]; then
-            printf "    GGUF 直链（回车使用默认）："
+            printf "    GGUF 直链（回车使用默认 Hy-MT3-1.8B-Q4_K_M）："
             read -r custom_url
             TARGET_URL="${custom_url:-$DEFAULT_MODEL_URL}"
         else
             TARGET_URL="$DEFAULT_MODEL_URL"
         fi
 
-        command -v wget >/dev/null 2>&1 || sudo apt-get install -y wget
-
         if ! download_model "$TARGET_URL"; then
-            echo -e "${YELLOW}[!] 主下载链失败，尝试备用镜像...${NC}"
+            echo -e "${YELLOW}[!] 主下载链失败，尝试 ModelScope 备用镜像...${NC}"
             if ! download_model "$FALLBACK_MODEL_URL"; then
                 echo -e "${YELLOW}[!] 下载失败：请检查网络连通性，或用 --model-url 指定其它 GGUF 直链后重试。${NC}"
                 exit 1
@@ -188,10 +234,10 @@ else
             fi
         fi
         if [ -z "$MODEL_FILE" ]; then
-            MODEL_FILE="$MODELS_DIR/Hy-MT2-1.8B-Q4_K_M.gguf"
+            MODEL_FILE="$MODELS_DIR/Hy-MT3-1.8B-Q4_K_M.gguf"
             echo -e "${YELLOW}[!] 暂未提供模型，systemd 将以占位路径写入，推理服务启动会失败。${NC}"
             echo -e "${YELLOW}    下载完成后执行以下两条命令即可恢复：${NC}"
-            echo -e "      wget -c -O \"$MODEL_FILE\" \"$DEFAULT_MODEL_URL\""
+            echo -e "      aria2c -c -x 16 -s 16 -k 1M -d \"$MODELS_DIR\" -o Hy-MT3-1.8B-Q4_K_M.gguf \"$DEFAULT_MODEL_URL\""
             echo -e "      sudo systemctl restart hunyuan-llama"
         fi
     fi
@@ -214,13 +260,13 @@ else
 fi
 
 # ---------- 5. Python 虚拟环境 ----------
-echo -e "${BLUE}==> [5/7] 配置 Python 虚拟环境...${NC}"
+echo -e "${BLUE}==> [5/7] 配置并升级 Python 虚拟环境...${NC}"
 cd "$APP_ROOT/backend"
 [ ! -d venv ] && python3 -m venv venv
 source venv/bin/activate
 pip install -q --upgrade pip
-pip install -q -r requirements.txt
-echo -e "${GREEN}[✔] Python 依赖安装完成${NC}"
+pip install -q --upgrade -r requirements.txt
+echo -e "${GREEN}[✔] Python 依赖安装/升级完成${NC}"
 
 # ---------- 6. 探测 Nginx 运行用户 ----------
 # FastAPI 通过 Unix socket 对外提供服务，必须保证 Nginx 的 worker 用户有权连接该 socket。
@@ -243,10 +289,24 @@ fi
 # ---------- 7. systemd 服务 ----------
 echo -e "${BLUE}==> [7/7] 写入 systemd 服务文件...${NC}"
 
+if [ -n "$CTX_ARG" ]; then
+    CTX_SIZE="$CTX_ARG"
+else
+    TOTAL_MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 4096)
+    if [ "$TOTAL_MEM_MB" -ge 14000 ]; then
+        CTX_SIZE=8192
+    elif [ "$TOTAL_MEM_MB" -ge 3500 ]; then
+        CTX_SIZE=4096
+    else
+        CTX_SIZE=2048
+    fi
+fi
+echo -e "${GREEN}[✔] 上下文窗口大小：-c ${CTX_SIZE}${NC}"
+
 # 推理引擎（llama-server，仅监听内网 10800）
 sudo tee /etc/systemd/system/hunyuan-llama.service > /dev/null <<EOF
 [Unit]
-Description=Hunyuan LLM Inference (llama-server ARM NEON)
+Description=Hunyuan Hy-MT3 Inference (llama-server ARM64)
 After=network.target
 
 [Service]
@@ -254,7 +314,7 @@ Type=simple
 User=$USER
 WorkingDirectory=$APP_ROOT
 EnvironmentFile=$LLAMA_ENV_FILE
-ExecStart=$LLAMA_BIN -m $MODEL_FILE --port $LLAMA_PORT --host 127.0.0.1 -c 2048 -t \${LLAMA_THREADS}
+ExecStart=$LLAMA_BIN -m $MODEL_FILE --port $LLAMA_PORT --host 127.0.0.1 -c $CTX_SIZE --jinja -t \${LLAMA_THREADS}
 Restart=on-failure
 RestartSec=5
 
@@ -287,11 +347,11 @@ WantedBy=multi-user.target
 EOF
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now hunyuan-llama.service
-sudo systemctl enable --now hunyuan-web.service
+sudo systemctl enable hunyuan-llama.service hunyuan-web.service
+sudo systemctl restart hunyuan-llama.service hunyuan-web.service
 
 # 前端资源版本号说明：
-#   frontend/index.html 中 css/js/favicon 的 ?v= 版本号由人工维护（当前 1.5.x）。
+#   frontend/index.html 中 css/js/favicon 的 ?v= 版本号由人工维护（当前 2.0.x）。
 #   修改 frontend/ 下任意样式或脚本后，请手动递增该版本号以击穿浏览器缓存。
 #   （曾经的自动 mtime 方案 bump_versions.py 已删除，不再使用。）
 

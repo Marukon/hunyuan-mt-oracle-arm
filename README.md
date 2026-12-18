@@ -1,6 +1,6 @@
 # Hunyuan MT Oracle ARM
 
-面向 **Debian 13 / ARM64** 的本地化混元翻译 Web 服务：llama.cpp 本地推理 + FastAPI 后端 + 零依赖前端，
+面向 **Debian 13 / ARM64** 的本地化混元 **Hy-MT3** 翻译 Web 服务：最新 `llama.cpp` (`llama-server`) 本地推理 + FastAPI 后端 + `aria2` 多线程模型下载 + 零依赖前端，
 对外只暴露 Nginx 一个入口，无任何外部 API 依赖，数据不出内网。
 
 ```
@@ -33,7 +33,9 @@
 
 | 能力 | 说明 |
 |---|---|
-| 🧠 本地推理 | llama.cpp 编译 `llama-server`，ARM64 启用 `-DGGML_CPU_AARCH64=ON`（NEON 汇编加速），模型完全离线运行 |
+| 🧠 本地推理 | 最新 llama.cpp 编译静态 `llama-server`，ARM64 启用 `GGML_NATIVE` + `Arm KleidiAI` 加速内核，原生支持 Hy-MT3 (`hunyuan-dense` / `hy_v3`) |
+| 🌍 102 语种 | 对齐 **Hy-MT3** 全量 102 语种（含粤语、藏语、维吾尔语、传统蒙古语等及 64 种新增小语种），自带官方风格/术语/上下文模板 |
+| 🚀 aria2 下载 | 部署脚本与 Web 模型管理均内置 `aria2c` 16 线程断点续传（缺失时自动降级 `wget` / `httpx`），支持 HuggingFace 与 ModelScope 双源 |
 | 🔌 单入口架构 | 对外仅 Nginx 的 80/443；FastAPI 走 Unix socket；llama-server 仅监听 `127.0.0.1:10800` |
 | 🎯 三模合一 | **自动模式**（短词自动走词典、长文自动走直译）、**词典模式**（Markdown 结构化解析）、**翻译模式**（纯净直译） |
 | 📖 词典渲染 | 零依赖 Markdown 渲染器，词头着色、词性胶囊、音标高亮；模型不守格式时自动归一化补全 |
@@ -78,8 +80,8 @@ hunyuan-mt-oracle-arm/
 |---|---|
 | 操作系统 | Debian 13 (trixie) / Ubuntu 24.04+，**ARM64 (aarch64)** 为推荐平台（x86_64 同样可用，但不启用 NEON 专用编译项） |
 | CPU / 内存 | 4 核 4 GB 起可跑 1.8B Q4 量化；7B Q4 建议 ≥ 8 GB 内存 |
-| 磁盘 | 编译过程约需 3 GB（llama.cpp 源码 + 中间产物），模型另计（1.8B Q4 ≈ 1.1 GB） |
-| 软件 | `bash`、`sudo` 权限、`git`、`cmake`、`gcc`、`python3-venv`、`wget`、`nginx`（脚本会自动安装除 nginx 外的构建依赖） |
+| 磁盘 | 编译过程约需 3 GB（llama.cpp 源码 + 中间产物），模型另计（Hy-MT3-1.8B Q4 ≈ 1.35 GB） |
+| 软件 | `bash`、`sudo` 权限、`git`、`cmake`、`gcc`、`python3-venv`、`libssl-dev`、`aria2`、`nginx`（脚本会自动安装并升级除 nginx 外的依赖） |
 | 网络 | 首次部署需能访问 GitHub（拉取 llama.cpp）与模型下载站（HuggingFace / ModelScope） |
 
 ---
@@ -105,39 +107,41 @@ chmod +x scripts/deploy_debian_arm.sh
 
 | 步骤 | 内容 |
 |---|---|
-| `[1/7]` | `apt` 安装构建依赖（build-essential / cmake / git / python3-venv） |
-| `[2/7]` | 克隆 llama.cpp 并**就地编译** `llama-server`（ARM64 自动开启 NEON），产物放入 `runtimes/` |
-| `[3/7]` | **询问是否现在下载模型**（默认 `Y`），确认后用 `wget -c` 下载到 `models/`，主链失败自动切换备用镜像 |
+| `[1/7]` | `apt` 安装并升级构建依赖（build-essential / cmake / git / python3-venv / libssl-dev / aria2） |
+| `[2/7]` | 克隆最新 llama.cpp 并**就地静态编译** `llama-server`（ARM64 启用 `GGML_NATIVE` + `KleidiAI`），产物放入 `runtimes/` |
+| `[3/7]` | **询问是否现在下载 Hy-MT3 模型**（默认 `Y`），使用 `aria2c` 16 线程断点续传到 `models/`，主链失败自动切换 ModelScope 镜像 |
 | `[4/7]` | 生成 `backend/llama_env.conf`，按 CPU 核心数给出推荐线程数 |
-| `[5/7]` | 创建 `backend/venv` 并安装 `requirements.txt` |
+| `[5/7]` | 创建/升级 `backend/venv` 并更新 `requirements.txt` 依赖 |
 | `[6/7]` | 探测 Nginx 运行用户（默认 `www-data`），用于 socket 权限协同 |
-| `[7/7]` | 写入并启动 `hunyuan-llama.service` 与 `hunyuan-web.service` |
+| `[7/7]` | 写入并重启 `hunyuan-llama.service` 与 `hunyuan-web.service`（按内存自动匹配 `-c 4096/8192` 并启用 `--jinja`） |
 
 第 3 步的交互长这样：
 
 ```
-==> [3/7] 准备模型文件...
+==> [3/7] 准备 Hy-MT3 模型文件...
     模型目录：/var/www/hunyuan-mt-oracle-arm/models
 
-    是否现在下载混元翻译模型（Hy-MT2-1.8B Q4_K_M，约 1.1 GB）？
+    是否现在下载混元翻译模型（Hy-MT3-1.8B Q4_K_M，约 1.35 GB）？
     下载模型？[Y/n] y
-    GGUF 直链（回车使用默认）:
-    直链：https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf
-    保存：/var/www/hunyuan-mt-oracle-arm/models/Hy-MT2-1.8B-Q4_K_M.gguf
-[✔] 模型下载完成：Hy-MT2-1.8B-Q4_K_M.gguf  (1.1G)
+    GGUF 直链（回车使用默认 Hy-MT3-1.8B-Q4_K_M）：
+    直链：https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf
+    保存：/var/www/hunyuan-mt-oracle-arm/models/Hy-MT3-1.8B-Q4_K_M.gguf
+[✔] 模型下载完成：Hy-MT3-1.8B-Q4_K_M.gguf  (1.3G)
 ```
 
 > 不想联网下载？第 3 步输入 `n`，脚本会再问一次"已有模型的绝对路径"，留空则稍后自行放置模型并重启服务即可。
 >
-> 默认直链指向 HuggingFace 官方仓库 `tencent/Hy-MT2-1.8B-GGUF` 的 `Hy-MT2-1.8B-Q4_K_M.gguf`（1.13 GB），
-> 主链失败会自动切换 ModelScope 镜像；若上游文件名变更导致 404，用 `--model-url <新直链>` 覆盖即可。
+> 默认直链指向 HuggingFace 官方仓库 `tencent/Hy-MT3-1.8B-GGUF` 的 `Hy-MT3-1.8B-Q4_K_M.gguf`（约 1.35 GB），
+> 主链失败会自动切换 ModelScope 镜像；若需切换 7B / 30B-A3B 或其他版本，用 `--model-url <新直链>` 覆盖即可。
 
-### 3. 脚本参数（非交互部署 / 自定义模型）
+### 3. 脚本参数（非交互部署 / 升级 / 自定义模型）
 
 ```bash
 ./scripts/deploy_debian_arm.sh                     # 交互式（默认行为）
-./scripts/deploy_debian_arm.sh --download-model    # 不询问，直接下载默认模型
+./scripts/deploy_debian_arm.sh --download-model    # 不询问，直接下载默认 Hy-MT3-1.8B-Q4_K_M
 ./scripts/deploy_debian_arm.sh --no-download-model # 不询问，跳过下载
+./scripts/deploy_debian_arm.sh --upgrade-llama     # 强制拉取并重新编译最新 llama-server
+./scripts/deploy_debian_arm.sh --ctx 8192          # 自定义 llama-server 上下文长度
 ./scripts/deploy_debian_arm.sh --model-url <URL>   # 指定任意 GGUF 直链下载
 ./scripts/deploy_debian_arm.sh --model /path/x.gguf# 使用本地已有的模型文件（只校验，不复制）
 ./scripts/deploy_debian_arm.sh --help              # 查看用法
@@ -173,29 +177,29 @@ mkdir -p runtimes models
 
 cd /tmp && rm -rf llama.cpp
 git clone --depth=1 https://github.com/ggml-org/llama.cpp.git
-cd llama.cpp && mkdir build && cd build
+cd llama.cpp
 
-# ARM64 平台（推荐）
-cmake .. -DGGML_CPU_AARCH64=ON -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_TESTS=OFF
-# x86_64 平台去掉 -DGGML_CPU_AARCH64=ON
+# ARM64 平台（静态编译 + Native + KleidiAI）
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=ON -DGGML_CPU_KLEIDIAI=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON
+# x86_64 平台去掉 -DGGML_CPU_KLEIDIAI=ON
 
-cmake --build . -j$(nproc) --target llama-server
-cp bin/llama-server /var/www/hunyuan-mt-oracle-arm/runtimes/llama-server
+cmake --build build -j$(nproc) --target llama-server
+cp build/bin/llama-server /var/www/hunyuan-mt-oracle-arm/runtimes/llama-server
 chmod +x /var/www/hunyuan-mt-oracle-arm/runtimes/llama-server
 ```
 
-### 2. 下载模型
+### 2. 下载模型（aria2c 16 线程）
 
 ```bash
 cd /var/www/hunyuan-mt-oracle-arm/models
-wget -c -O Hy-MT2-1.8B-Q4_K_M.gguf \
-  "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf"
+aria2c -c -x 16 -s 16 -k 1M -o Hy-MT3-1.8B-Q4_K_M.gguf \
+  "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf"
 # 国内网络可用 ModelScope 镜像：
-# wget -c -O Hy-MT2-1.8B-Q4_K_M.gguf \
-#   "https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT2-1.8B-GGUF/resolve/master/Hy-MT2-1.8B-Q4_K_M.gguf"
+# aria2c -c -x 16 -s 16 -k 1M -o Hy-MT3-1.8B-Q4_K_M.gguf \
+#   "https://www.modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF/resolve/master/Hy-MT3-1.8B-Q4_K_M.gguf"
 ```
 
-> 任何混元翻译系列（或兼容的翻译）GGUF 模型均可直接替换，修改 systemd 里的 `-m` 路径即可。
+> 支持 `Hy-MT3-1.8B`、`Hy-MT3-7B` 及 `Hy-MT3-30B-A3B` 等 GGUF 模型，修改 systemd 里的 `-m` 路径即可；后端会自动识别模型体量并匹配推荐采样参数。
 
 ### 3. Python 环境
 
@@ -219,7 +223,7 @@ echo "LLAMA_THREADS=3" > /var/www/hunyuan-mt-oracle-arm/backend/llama_env.conf
 
 ```ini
 [Unit]
-Description=Hunyuan LLM Inference (llama-server ARM NEON)
+Description=Hunyuan Hy-MT3 Inference (llama-server ARM64)
 After=network.target
 
 [Service]
@@ -227,7 +231,7 @@ Type=simple
 User=www-data
 WorkingDirectory=/var/www/hunyuan-mt-oracle-arm
 EnvironmentFile=/var/www/hunyuan-mt-oracle-arm/backend/llama_env.conf
-ExecStart=/var/www/hunyuan-mt-oracle-arm/runtimes/llama-server -m /var/www/hunyuan-mt-oracle-arm/models/Hy-MT2-1.8B-Q4_K_M.gguf --port 10800 --host 127.0.0.1 -c 2048 -t ${LLAMA_THREADS}
+ExecStart=/var/www/hunyuan-mt-oracle-arm/runtimes/llama-server -m /var/www/hunyuan-mt-oracle-arm/models/Hy-MT3-1.8B-Q4_K_M.gguf --port 10800 --host 127.0.0.1 -c 4096 --jinja -t ${LLAMA_THREADS}
 Restart=on-failure
 RestartSec=5
 
@@ -401,8 +405,9 @@ Nginx 的 worker 用户（Debian 默认 `www-data`）必须能读取 `root` 指�
 | `GET` | `/api/config` | 读取当前推理线程配置 |
 | `POST` | `/api/config` | 设置推理线程数并尝试重启 llama-server |
 | `POST` | `/api/clean` | 学术级文本清洗（可单独调用） |
-| `GET` | `/api/models` | 列出 `models/` 下的 GGUF 文件 |
-| `POST` | `/api/models/download` | 后台直链下载模型 |
+| `GET` | `/api/models` | 列出 `models/` 下的 GGUF 文件、Hy-MT3 官方预设与下载任务 |
+| `POST` | `/api/models/download` | 后台 `aria2c` 16 线程直链下载模型（自动降级 `httpx`） |
+| `POST` | `/api/models/download/{task_id}/cancel` | 取消进行中的模型下载任务 |
 
 ### `POST /api/translate` 请求体
 
@@ -415,8 +420,8 @@ Nginx 的 worker 用户（Debian 默认 `www-data`）必须能读取 `root` 指�
   "show_phonetics": false,
   "show_examples": false,
   "transl_style": "academic",
-  "temperature": 0.3,
-  "top_p": 0.85
+  "glossary": [{"source": "TransRubric", "target": "TransRubric"}],
+  "context": "Optional preceding context"
 }
 ```
 
@@ -425,6 +430,8 @@ Nginx 的 worker 用户（Debian 默认 `www-data`）必须能读取 `root` 指�
 | `mode` | `auto` / `dictionary` / `translate` | 工作模式；`auto` 下短词自动走词典 |
 | `transl_style` | `general` / `academic` | 翻译风格预设，仅对 `translate` 模式生效 |
 | `show_phonetics` / `show_examples` | bool | 词典模式是否输出音标、双语例句 |
+| `temperature` / `top_p` / `top_k` / `repeat_penalty` / `max_tokens` | 可选数值 | 缺省时自动按已装载模型匹配 Hy-MT3 官方参数（1.8B/7B 为 `0.7/0.6/20/1.05`；30B-A3B 为 `0.7/1.0/0/1.0`） |
+| `glossary` / `context` | 可选 | Hy-MT3 官方术语表干预与上文参考 |
 
 ### SSE 响应片段
 
@@ -456,7 +463,7 @@ curl -N -X POST http://your-domain.com/api/translate \
 
 ### 上下文长度
 
-systemd 中 `-c 2048` 为上下文窗口。翻译长文且内存充足时可提升到 `4096`，内存占用会相应增加。
+systemd 中默认按系统内存自动设置 `-c 4096` 或 `-c 8192`（可通过 `--ctx` 覆盖）。Hy-MT3 推荐单次输出上限 `max_tokens=4096`，内存 ≥ 8 GB 时建议保持 `4096` 或 `8192`。
 
 ### 学术论文风格
 
@@ -472,7 +479,7 @@ systemd 中 `-c 2048` 为上下文窗口。翻译长文且内存充足时可提�
 ## 前端开发约定
 
 - **无构建步骤**：所有文件平铺在 `frontend/`，改完直接上传即可，无需 webpack/vite
-- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `1.5.4`），
+- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.0.0`），
   否则浏览器会命中 30 天强缓存导致改动不生效；`app.js` 里 `import ... ?v=` 也要同步改
 - **模块加载**：`index.html` 用 `<script type="module">`，故必须通过 HTTP 访问，`file://` 直接打开会被 CORS 拦截
 - **本地联调**：`cd backend && SERVE_FRONTEND=1 python app.py`，浏览器访问 `http://127.0.0.1:10801`，
@@ -489,8 +496,8 @@ systemd 中 `-c 2048` 为上下文窗口。翻译长文且内存充足时可提�
 
 **Q2. 推理服务反复重启，日志报模型加载失败**
 `journalctl -u hunyuan-llama -n 50`。常见原因是模型文件不存在或下载不完整
-（`ls -lh models/` 看体积，Q4_K_M 约 1.1 GB）。重新下载：
-`wget -c -O models/Hy-MT2-1.8B-Q4_K_M.gguf "<直链>"`，然后 `sudo systemctl restart hunyuan-llama`。
+（`ls -lh models/` 看体积，Hy-MT3-1.8B Q4_K_M 约 1.35 GB）。使用 `aria2c` 断点续传：
+`aria2c -c -x 16 -s 16 -k 1M -d models -o Hy-MT3-1.8B-Q4_K_M.gguf "<直链>"`，然后 `sudo systemctl restart hunyuan-llama`。
 
 **Q3. 输出是一顿一顿的，不是逐字打字机效果**
 Nginx 的 `location /api/` 必须保留 `proxy_buffering off;`，否则 SSE 会被缓冲成整段返回。
@@ -529,13 +536,12 @@ Nginx 的 `location /api/` 必须保留 `proxy_buffering off;`，否则 SSE 会�
 
 ## 更新与卸载
 
-### 更新代码
+### 升级代码、依赖、aria2 与 llama.cpp
 
 ```bash
 cd /var/www/hunyuan-mt-oracle-arm
-git pull                       # 前端文件已平铺，直接覆盖即可
-sudo systemctl restart hunyuan-web        # 后端有改动时
-sudo systemctl restart hunyuan-llama      # 推理参数有改动时
+git pull                                        # 拉取最新前后端与脚本
+./scripts/deploy_debian_arm.sh --upgrade-llama  # 升级依赖/aria2 并重新编译最新 llama-server
 ```
 
 ### 完全卸载

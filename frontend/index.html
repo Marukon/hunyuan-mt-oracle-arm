@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=1.5.4">
-  <link rel="stylesheet" href="style.css?v=1.5.4">
+  <link rel="icon" href="favicon.ico?v=2.0.0">
+  <link rel="stylesheet" href="style.css?v=2.0.0">
 </head>
 <body>
 
@@ -13,12 +13,12 @@
   <header class="app-header">
     <div class="brand-area">
       <div class="brand-logo">
-        <img src="favicon.ico?v=1.5.4" alt="Hunyuan MT Translator" width="28" height="28">
+        <img src="favicon.ico?v=2.0.0" alt="Hunyuan MT Translator" width="28" height="28">
       </div>
       <div>
         <div style="display:flex;align-items:center;gap:0.5rem;">
           <span class="brand-title">Hunyuan MT Translator</span>
-          <span class="brand-badge">ARM64 · NEON</span>
+          <span class="brand-badge">ARM64 · Hy-MT3</span>
         </div>
         <div class="status-badge" style="margin-top:2px;">
           <span class="status-dot" id="engineStatusDot"></span>
@@ -280,7 +280,7 @@
 
         <!-- Tab 3: 📜 引擎日志 -->
         <div class="tab-pane" id="tab-logs" style="display:none;flex-direction:column;gap:1rem;">
-          <div class="terminal-console" id="consoleLogs">[System] Hunyuan MT Oracle ARM Web UI 已挂载...
+          <div class="terminal-console" id="consoleLogs">[System] Hunyuan MT Oracle ARM (Hy-MT3) Web UI 已挂载...
 [ARM Engine] Debian 13 aarch64 环境适配检查通过.
 [Inference] llama-server 接口等待中 (http://127.0.0.1:10800)...
 [Ready] 浏览器端学术文献 PDF 深度文本清洗模块就绪.
@@ -290,18 +290,23 @@
         <!-- Tab 4: 📥 模型管理 -->
         <div class="tab-pane" id="tab-models" style="display:none;flex-direction:column;gap:1rem;">
           <div class="setting-card">
-            <div style="font-weight:600;">🌐 手动输入模型下载网址 (GGUF 直链)</div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+              <div style="font-weight:600;">🌐 模型下载 (aria2 多线程断点续传)</div>
+              <span class="speed-badge" id="aria2StatusBadge">正在探测 aria2...</span>
+            </div>
             <div style="display:flex;gap:0.5rem;">
-              <input type="text" class="select-styled" id="modelUrlInput" placeholder="https://.../Hy-MT2-1.8B-Q4_K_M.gguf" style="flex:1;">
+              <input type="text" class="select-styled" id="modelUrlInput" placeholder="https://.../Hy-MT3-1.8B-Q4_K_M.gguf" style="flex:1;">
               <button class="btn btn-primary" id="startDownloadBtn">开始下载</button>
             </div>
-            <small style="color:var(--text-dim);">支持 ModelScope / HuggingFace 等社区的混元大模型 GGUF 直链。</small>
+            <small style="color:var(--text-dim);">支持 HuggingFace / ModelScope 等 GGUF 直链，后端自动调用 aria2c 16 线程下载。</small>
+            <div id="modelPresets" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
+            <div id="downloadTasksList" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
           </div>
 
           <div class="setting-card">
             <div style="font-weight:600;">📂 本地已装载模型</div>
             <div id="modelList" style="font-size:0.875rem;color:var(--text-muted);">
-              • Hy-MT2-1.8B-Q4_K_M.gguf (推荐标准版 · 1.05 GB)
+              正在扫描 models/ 目录...
             </div>
           </div>
         </div>
@@ -310,6 +315,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=1.5.4"></script>
+  <script type="module" src="app.js?v=2.0.0"></script>
 </body>
 </html>
