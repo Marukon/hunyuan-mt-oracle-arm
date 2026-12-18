@@ -211,10 +211,14 @@ pip install -U pip
 pip install -r requirements.txt
 ```
 
-### 4. 线程配置
+### 4. 持久化配置（llama_env.conf）
 
 ```bash
-echo "LLAMA_THREADS=3" > /var/www/hunyuan-mt-oracle-arm/backend/llama_env.conf
+cat > /var/www/hunyuan-mt-oracle-arm/backend/llama_env.conf <<'EOF'
+LLAMA_THREADS=3
+LLAMA_CTX=4096
+LLAMA_MODEL=/var/www/hunyuan-mt-oracle-arm/models/Hy-MT3-1.8B-Q4_K_M.gguf
+EOF
 ```
 
 ### 5. systemd 服务
@@ -230,8 +234,11 @@ After=network.target
 Type=simple
 User=www-data
 WorkingDirectory=/var/www/hunyuan-mt-oracle-arm
+Environment=LLAMA_THREADS=3
+Environment=LLAMA_CTX=4096
+Environment=LLAMA_MODEL=/var/www/hunyuan-mt-oracle-arm/models/Hy-MT3-1.8B-Q4_K_M.gguf
 EnvironmentFile=/var/www/hunyuan-mt-oracle-arm/backend/llama_env.conf
-ExecStart=/var/www/hunyuan-mt-oracle-arm/runtimes/llama-server -m /var/www/hunyuan-mt-oracle-arm/models/Hy-MT3-1.8B-Q4_K_M.gguf --port 10800 --host 127.0.0.1 -c 4096 --jinja -t ${LLAMA_THREADS}
+ExecStart=/var/www/hunyuan-mt-oracle-arm/runtimes/llama-server -m ${LLAMA_MODEL} --port 10800 --host 127.0.0.1 -c ${LLAMA_CTX} --jinja -t ${LLAMA_THREADS}
 Restart=on-failure
 RestartSec=5
 
@@ -402,10 +409,13 @@ Nginx 的 worker 用户（Debian 默认 `www-data`）必须能读取 `root` 指�
 | `POST` | `/api/translate` | 流式翻译 / 词典解析（SSE） |
 | `GET` | `/api/status` | 推理引擎与后端运行状态 |
 | `GET` | `/api/hardware` | CPU 型号、架构、NEON 支持、内存与推荐配置 |
-| `GET` | `/api/config` | 读取当前推理线程配置 |
-| `POST` | `/api/config` | 设置推理线程数并尝试重启 llama-server |
+| `GET` | `/api/config` | 读取持久化的推理线程数、上下文长度与当前选中模型 |
+| `POST` | `/api/config` | 永久保存线程数 / 上下文长度到 `llama_env.conf` 并重启 llama-server |
+| `GET` | `/api/settings` | 读取服务端永久保存的前端与采样优化设置（`settings.json`） |
+| `POST` | `/api/settings` | 永久保存前端与采样优化设置到 `settings.json` |
 | `POST` | `/api/clean` | 学术级文本清洗（可单独调用） |
-| `GET` | `/api/models` | 列出 `models/` 下的 GGUF 文件、Hy-MT3 官方预设与下载任务 |
+| `GET` | `/api/models` | 列出 `models/` 下的 GGUF 文件（含校验与选中状态）、Hy-MT3 预设与下载任务 |
+| `POST` | `/api/models/select` | 选择并永久切换活跃 GGUF 模型，自动重启 `llama-server` |
 | `POST` | `/api/models/download` | 后台 `aria2c` 16 线程直链下载模型（自动降级 `httpx`） |
 | `POST` | `/api/models/download/{task_id}/cancel` | 取消进行中的模型下载任务 |
 
@@ -455,15 +465,15 @@ curl -N -X POST http://your-domain.com/api/translate \
 
 ## 配置与调优
 
-### 推理线程数
+### 推理与优化配置（永久保存）
 
-- 文件：`backend/llama_env.conf`，内容形如 `LLAMA_THREADS=3`
-- 也可在 Web 界面「设置 → 基础与硬件 → 推理线程调节」中在线修改并应用（后端会写入文件并尝试重启 llama-server）
-- 经验值：4 核取 3、8 核取 6；线程数接近核心数时吞吐最佳，但会挤压其他服务
+- 引擎运行参数保存在 `backend/llama_env.conf`（`LLAMA_THREADS`、`LLAMA_CTX`、`LLAMA_MODEL`），在 Web 界面「设置 → 基础与硬件 / 模型管理」中修改并应用后立即写入文件并重启 `hunyuan-llama.service`，服务重启或代码升级均会保留。
+- 界面偏好与采样优化（语种、模式、翻译风格、自定义 `temperature/top_p/top_k/repeat_penalty/max_tokens`）同步持久化在 `backend/settings.json`，跨浏览器及重启后自动恢复。
+- 经验值：4 核取 3、8 核取 6；线程数接近核心数时吞吐最佳，但会挤压其他服务。
 
 ### 上下文长度
 
-systemd 中默认按系统内存自动设置 `-c 4096` 或 `-c 8192`（可通过 `--ctx` 覆盖）。Hy-MT3 推荐单次输出上限 `max_tokens=4096`，内存 ≥ 8 GB 时建议保持 `4096` 或 `8192`。
+默认按系统内存自动设置 `-c 4096` 或 `-c 8192`，也可在 Web 界面「设置 → 基础与硬件 → 上下文窗口 (-c)」中直接调节并永久保存，或部署时通过 `--ctx` 覆盖。Hy-MT3 推荐单次输出上限 `max_tokens=4096`，内存 ≥ 8 GB 时建议保持 `4096` 或 `8192`。
 
 ### 学术论文风格
 
@@ -479,7 +489,7 @@ systemd 中默认按系统内存自动设置 `-c 4096` 或 `-c 8192`（可通过
 ## 前端开发约定
 
 - **无构建步骤**：所有文件平铺在 `frontend/`，改完直接上传即可，无需 webpack/vite
-- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.0.0`），
+- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.1.0`），
   否则浏览器会命中 30 天强缓存导致改动不生效；`app.js` 里 `import ... ?v=` 也要同步改
 - **模块加载**：`index.html` 用 `<script type="module">`，故必须通过 HTTP 访问，`file://` 直接打开会被 CORS 拦截
 - **本地联调**：`cd backend && SERVE_FRONTEND=1 python app.py`，浏览器访问 `http://127.0.0.1:10801`，
@@ -510,9 +520,8 @@ Nginx 的 `location /api/` 必须保留 `proxy_buffering off;`，否则 SSE 会�
 词典渲染依赖模型输出 Markdown。若模型没按格式输出，前端会自动补词头、加粗词性、包裹音标；
 若仍无颜色，说明 `style.css` 未更新到最新版本，检查 `<link rel="stylesheet" href="style.css?v=...">` 是否已同步上传。
 
-**Q6. 想换成更大的 7B 模型**
-下载对应 GGUF 到 `models/`，把 systemd 中 `ExecStart` 的 `-m` 改成新文件路径，`daemon-reload` 后重启；
-或直接重跑部署脚本：`./scripts/deploy_debian_arm.sh --model models/你的模型.gguf`。
+**Q6. 下载了多个模型（如 Q4_K_M 与 Q8_0）如何切换？**
+在 Web 界面「⚙️ 设置 → 📥 模型管理 → 本地模型与切换」中直接点击对应模型右侧的「切换使用」即可永久写入 `llama_env.conf` 并重启 `llama-server`。若从旧版升级后切换时提示需要更新服务模板或 `llama-server` 不识别 `Hy-MT3-1.8B-Q8_0.gguf`，在服务器运行一次 `./scripts/deploy_debian_arm.sh --upgrade-llama --no-download-model` 更新 `llama-server` 与 systemd 模板即可。
 
 **Q7. 端口被占用 / 想改端口**
 `LLAMA_PORT=10800` 定义在 `scripts/deploy_debian_arm.sh` 顶部；改完重跑脚本并同步 Nginx 反代目标即可。

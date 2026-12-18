@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=2.0.0">
-  <link rel="stylesheet" href="style.css?v=2.0.0">
+  <link rel="icon" href="favicon.ico?v=2.1.0">
+  <link rel="stylesheet" href="style.css?v=2.1.0">
 </head>
 <body>
 
@@ -13,7 +13,7 @@
   <header class="app-header">
     <div class="brand-area">
       <div class="brand-logo">
-        <img src="favicon.ico?v=2.0.0" alt="Hunyuan MT Translator" width="28" height="28">
+        <img src="favicon.ico?v=2.1.0" alt="Hunyuan MT Translator" width="28" height="28">
       </div>
       <div>
         <div style="display:flex;align-items:center;gap:0.5rem;">
@@ -226,6 +226,43 @@
           </div>
 
           <div class="setting-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+              <div style="font-weight:600;">🎛️ 采样与生成优化（永久保存至服务端）</div>
+              <button class="btn btn-sm" id="resetSamplingBtn" type="button">恢复官方推荐</button>
+            </div>
+            <div class="setting-row">
+              <label for="optSamplingMode">采样策略</label>
+              <select class="select-styled" id="optSamplingMode" style="min-width:210px;">
+                <option value="auto">自动匹配 Hy-MT3 官方推荐</option>
+                <option value="custom">自定义采样参数</option>
+              </select>
+            </div>
+            <div id="customSamplingBox" style="display:none;flex-direction:column;gap:0.65rem;padding-top:0.25rem;border-top:1px dashed var(--border-subtle);">
+              <div class="setting-row">
+                <label for="optTemp">Temperature (0.0 ~ 2.0)</label>
+                <input type="number" id="optTemp" class="select-styled" min="0" max="2" step="0.05" value="0.7" style="width:110px;">
+              </div>
+              <div class="setting-row">
+                <label for="optTopP">Top-P (0.05 ~ 1.0)</label>
+                <input type="number" id="optTopP" class="select-styled" min="0.05" max="1" step="0.05" value="0.6" style="width:110px;">
+              </div>
+              <div class="setting-row">
+                <label for="optTopK">Top-K (0 表示不限制)</label>
+                <input type="number" id="optTopK" class="select-styled" min="0" max="200" step="1" value="20" style="width:110px;">
+              </div>
+              <div class="setting-row">
+                <label for="optRepeatPenalty">Repeat Penalty (0.5 ~ 2.0)</label>
+                <input type="number" id="optRepeatPenalty" class="select-styled" min="0.5" max="2" step="0.05" value="1.05" style="width:110px;">
+              </div>
+              <div class="setting-row">
+                <label for="optMaxTokens">单次最大输出 Tokens</label>
+                <input type="number" id="optMaxTokens" class="select-styled" min="64" max="16384" step="128" value="4096" style="width:110px;">
+              </div>
+            </div>
+            <small id="settingsPersistHint" style="color:var(--text-dim);">所有输出与优化设置会同步持久化至服务端，跨浏览器与重启后依然生效。</small>
+          </div>
+
+          <div class="setting-card">
             <div style="font-weight:600;">💡 工作模式速查指引</div>
             <div style="font-size:0.85rem;line-height:1.6;color:var(--text-muted);">
               • <strong>自动模式</strong>：智能识别单字/短语，自动激活词典解析；长句/整段自动执行高精翻译。<br>
@@ -261,11 +298,22 @@
               <div style="display:flex;align-items:center;gap:0.6rem;">
                 <input type="range" id="threadSlider" min="1" max="4" value="1" style="width:140px;" title="调节 llama-server 推理线程数">
                 <span id="threadValue" style="font-weight:600;min-width:1.6rem;text-align:center;">-</span>
-                <button class="btn btn-sm btn-primary" id="applyThreadsBtn">应用</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <label for="ctxSizeSelect" style="color:var(--text-muted);">上下文窗口 (-c):</label>
+              <div style="display:flex;align-items:center;gap:0.6rem;">
+                <select class="select-styled" id="ctxSizeSelect" style="min-width:120px;">
+                  <option value="2048">2048</option>
+                  <option value="4096">4096</option>
+                  <option value="8192">8192</option>
+                  <option value="16384">16384</option>
+                </select>
+                <button class="btn btn-sm btn-primary" id="applyThreadsBtn">应用并永久保存</button>
               </div>
             </div>
             <div class="setting-row" style="align-items:flex-start;">
-              <span style="color:var(--text-dim);font-size:0.8rem;" id="threadHint">线程配置读取中...</span>
+              <span style="color:var(--text-dim);font-size:0.8rem;" id="threadHint">推理配置读取中...</span>
             </div>
             <div class="setting-row">
               <span style="color:var(--text-muted);">系统内存:</span>
@@ -273,8 +321,11 @@
             </div>
           </div>
 
-          <div class="setting-card" id="hwAdvice" style="background:rgba(2,132,199,0.06);border-color:rgba(2,132,199,0.3);">
-            正在评估最佳配置...
+          <div class="setting-card" style="background:rgba(2,132,199,0.06);border-color:rgba(2,132,199,0.3);">
+            <div id="hwAdvice">正在评估最佳配置...</div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button class="btn btn-sm btn-primary" id="btnApplyRec" type="button">⚡ 一键应用并保存推荐优化</button>
+            </div>
           </div>
         </div>
 
@@ -304,8 +355,11 @@
           </div>
 
           <div class="setting-card">
-            <div style="font-weight:600;">📂 本地已装载模型</div>
-            <div id="modelList" style="font-size:0.875rem;color:var(--text-muted);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;flex-wrap:wrap;">
+              <div style="font-weight:600;">📂 本地模型与切换</div>
+              <small id="modelActionHint" style="color:var(--text-dim);">点击「切换使用」即可永久保存并重启引擎</small>
+            </div>
+            <div id="modelList" style="font-size:0.875rem;color:var(--text-muted);display:flex;flex-direction:column;gap:0.5rem;">
               正在扫描 models/ 目录...
             </div>
           </div>
@@ -315,6 +369,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.0.0"></script>
+  <script type="module" src="app.js?v=2.1.0"></script>
 </body>
 </html>

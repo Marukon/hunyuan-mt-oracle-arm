@@ -234,17 +234,32 @@ else
             fi
         fi
         if [ -z "$MODEL_FILE" ]; then
-            MODEL_FILE="$MODELS_DIR/Hy-MT3-1.8B-Q4_K_M.gguf"
-            echo -e "${YELLOW}[!] 暂未提供模型，systemd 将以占位路径写入，推理服务启动会失败。${NC}"
-            echo -e "${YELLOW}    下载完成后执行以下两条命令即可恢复：${NC}"
-            echo -e "      aria2c -c -x 16 -s 16 -k 1M -d \"$MODELS_DIR\" -o Hy-MT3-1.8B-Q4_K_M.gguf \"$DEFAULT_MODEL_URL\""
-            echo -e "      sudo systemctl restart hunyuan-llama"
+            EXISTING_ENV_MODEL=""
+            if [ -f "$APP_ROOT/backend/llama_env.conf" ]; then
+                EXISTING_ENV_MODEL="$(grep -E '^LLAMA_MODEL=' "$APP_ROOT/backend/llama_env.conf" | head -n 1 | cut -d'=' -f2- | tr -d '"' | tr -d "'")"
+            fi
+            if [ -n "$EXISTING_ENV_MODEL" ] && [ -f "$EXISTING_ENV_MODEL" ]; then
+                MODEL_FILE="$EXISTING_ENV_MODEL"
+                echo -e "${GREEN}[✔] 沿用 llama_env.conf 中已选模型：$MODEL_FILE${NC}"
+            else
+                FIRST_EXISTING_GGUF="$(ls -1 "$MODELS_DIR"/*.gguf 2>/dev/null | head -n 1 || true)"
+                if [ -n "$FIRST_EXISTING_GGUF" ] && [ -f "$FIRST_EXISTING_GGUF" ]; then
+                    MODEL_FILE="$FIRST_EXISTING_GGUF"
+                    echo -e "${GREEN}[✔] 检测到已有本地模型：$MODEL_FILE${NC}"
+                else
+                    MODEL_FILE="$MODELS_DIR/Hy-MT3-1.8B-Q4_K_M.gguf"
+                    echo -e "${YELLOW}[!] 暂未提供模型，systemd 将以占位路径写入，推理服务启动会失败。${NC}"
+                    echo -e "${YELLOW}    下载完成后执行以下两条命令即可恢复：${NC}"
+                    echo -e "      aria2c -c -x 16 -s 16 -k 1M -d \"$MODELS_DIR\" -o Hy-MT3-1.8B-Q4_K_M.gguf \"$DEFAULT_MODEL_URL\""
+                    echo -e "      sudo systemctl restart hunyuan-llama"
+                fi
+            fi
         fi
     fi
 fi
 
-# ---------- 4. 推理线程配置文件 (Web 设置页在线调节 llama-server 线程) ----------
-echo -e "${BLUE}==> [4/7] 初始化推理线程配置...${NC}"
+# ---------- 4. 推理环境配置文件 (永久保存线程数 / 上下文 / 当前模型) ----------
+echo -e "${BLUE}==> [4/7] 初始化/更新推理环境配置 (llama_env.conf)...${NC}"
 LLAMA_ENV_FILE="$APP_ROOT/backend/llama_env.conf"
 TOTAL_CORES=$(nproc)
 if [ "$TOTAL_CORES" -le 4 ]; then
@@ -252,12 +267,36 @@ if [ "$TOTAL_CORES" -le 4 ]; then
 else
     REC_THREADS=$(( TOTAL_CORES - 2 ))
 fi
-if [ ! -f "$LLAMA_ENV_FILE" ]; then
-    echo "LLAMA_THREADS=${REC_THREADS}" > "$LLAMA_ENV_FILE"
-    echo -e "${GREEN}[✔] 已生成线程配置 llama_env.conf (LLAMA_THREADS=${REC_THREADS})${NC}"
+
+TOTAL_MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 4096)
+if [ "$TOTAL_MEM_MB" -ge 14000 ]; then
+    REC_CTX=8192
+elif [ "$TOTAL_MEM_MB" -ge 3500 ]; then
+    REC_CTX=4096
 else
-    echo -e "${GREEN}[✔] 沿用现有线程配置：$(grep -h '^LLAMA_THREADS=' "$LLAMA_ENV_FILE")${NC}"
+    REC_CTX=2048
 fi
+
+CUR_THREADS=""
+CUR_CTX=""
+if [ -f "$LLAMA_ENV_FILE" ]; then
+    CUR_THREADS="$(grep -E '^LLAMA_THREADS=' "$LLAMA_ENV_FILE" | head -n 1 | cut -d'=' -f2- | tr -d '"' | tr -d "'")"
+    CUR_CTX="$(grep -E '^LLAMA_CTX=' "$LLAMA_ENV_FILE" | head -n 1 | cut -d'=' -f2- | tr -d '"' | tr -d "'")"
+fi
+
+FINAL_THREADS="${CUR_THREADS:-$REC_THREADS}"
+if [ -n "$CTX_ARG" ]; then
+    FINAL_CTX="$CTX_ARG"
+else
+    FINAL_CTX="${CUR_CTX:-$REC_CTX}"
+fi
+
+cat > "$LLAMA_ENV_FILE" <<EOF
+LLAMA_THREADS=${FINAL_THREADS}
+LLAMA_CTX=${FINAL_CTX}
+LLAMA_MODEL=${MODEL_FILE}
+EOF
+echo -e "${GREEN}[✔] 已写入持久化配置 llama_env.conf (THREADS=${FINAL_THREADS}, CTX=${FINAL_CTX}, MODEL=$(basename "$MODEL_FILE"))${NC}"
 
 # ---------- 5. Python 虚拟环境 ----------
 echo -e "${BLUE}==> [5/7] 配置并升级 Python 虚拟环境...${NC}"
@@ -286,24 +325,11 @@ else
     WEB_UMASK_LINE="UMask=0000"
 fi
 
-# ---------- 7. systemd 服务 ----------
+# ---------- 7. systemd 服务与免密热重启权限 ----------
 echo -e "${BLUE}==> [7/7] 写入 systemd 服务文件...${NC}"
+echo -e "${GREEN}[✔] 上下文窗口大小：-c ${FINAL_CTX} · 活跃模型：$(basename "$MODEL_FILE")${NC}"
 
-if [ -n "$CTX_ARG" ]; then
-    CTX_SIZE="$CTX_ARG"
-else
-    TOTAL_MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 4096)
-    if [ "$TOTAL_MEM_MB" -ge 14000 ]; then
-        CTX_SIZE=8192
-    elif [ "$TOTAL_MEM_MB" -ge 3500 ]; then
-        CTX_SIZE=4096
-    else
-        CTX_SIZE=2048
-    fi
-fi
-echo -e "${GREEN}[✔] 上下文窗口大小：-c ${CTX_SIZE}${NC}"
-
-# 推理引擎（llama-server，仅监听内网 10800）
+# 推理引擎（llama-server，仅监听内网 10800；参数全部从 llama_env.conf 读取以支持网页端永久切换）
 sudo tee /etc/systemd/system/hunyuan-llama.service > /dev/null <<EOF
 [Unit]
 Description=Hunyuan Hy-MT3 Inference (llama-server ARM64)
@@ -313,14 +339,31 @@ After=network.target
 Type=simple
 User=$USER
 WorkingDirectory=$APP_ROOT
+Environment=LLAMA_THREADS=$FINAL_THREADS
+Environment=LLAMA_CTX=$FINAL_CTX
+Environment=LLAMA_MODEL=$MODEL_FILE
 EnvironmentFile=$LLAMA_ENV_FILE
-ExecStart=$LLAMA_BIN -m $MODEL_FILE --port $LLAMA_PORT --host 127.0.0.1 -c $CTX_SIZE --jinja -t \${LLAMA_THREADS}
+ExecStart=$LLAMA_BIN -m \${LLAMA_MODEL} --port $LLAMA_PORT --host 127.0.0.1 -c \${LLAMA_CTX} --jinja -t \${LLAMA_THREADS}
 Restart=on-failure
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 EOF
+
+# 允许 Web 后端在网页端切换模型/调整线程与上下文后热重启 hunyuan-llama.service
+SYSTEMCTL_BIN="$(command -v systemctl)"
+SUDOERS_TMP="$(mktemp)"
+cat > "$SUDOERS_TMP" <<EOF
+$USER ALL=(root) NOPASSWD: $SYSTEMCTL_BIN restart hunyuan-llama.service, $SYSTEMCTL_BIN restart hunyuan-llama
+EOF
+if sudo visudo -cf "$SUDOERS_TMP" >/dev/null 2>&1; then
+    sudo install -m 0440 -o root -g root "$SUDOERS_TMP" /etc/sudoers.d/hunyuan-mt
+    echo -e "${GREEN}[✔] 已配置 Web 端热重启权限 (/etc/sudoers.d/hunyuan-mt)${NC}"
+else
+    echo -e "${YELLOW}[!] sudoers 语法校验未通过，跳过写入 /etc/sudoers.d/hunyuan-mt${NC}"
+fi
+rm -f "$SUDOERS_TMP"
 
 # FastAPI 后端（Unix socket，不占用任何 TCP 端口，由你自己的 Nginx 反代）
 sudo tee /etc/systemd/system/hunyuan-web.service > /dev/null <<EOF

@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.0.0';
-import { renderMarkdown } from './markdown.js?v=2.0.0';
+import { cleanPdfText } from './text_cleaner.js?v=2.1.0';
+import { renderMarkdown } from './markdown.js?v=2.1.0';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -171,6 +171,12 @@ const STATE = {
   dictPhonetics: false,
   dictExamples: false,
   translStyle: 'general', // 'general' | 'academic'
+  samplingMode: 'auto', // 'auto' | 'custom'
+  temperature: 0.7,
+  topP: 0.6,
+  topK: 20,
+  repeatPenalty: 1.05,
+  maxTokens: 4096,
   isTranslating: false,
   theme: 'light',
   durationMs: 0,
@@ -235,6 +241,15 @@ function initDOMElements() {
   DOM.optDictPhonetics = document.getElementById('optDictPhonetics');
   DOM.optDictExamples = document.getElementById('optDictExamples');
   DOM.optTranslStyle = document.getElementById('optTranslStyle');
+  DOM.optSamplingMode = document.getElementById('optSamplingMode');
+  DOM.customSamplingBox = document.getElementById('customSamplingBox');
+  DOM.optTemp = document.getElementById('optTemp');
+  DOM.optTopP = document.getElementById('optTopP');
+  DOM.optTopK = document.getElementById('optTopK');
+  DOM.optRepeatPenalty = document.getElementById('optRepeatPenalty');
+  DOM.optMaxTokens = document.getElementById('optMaxTokens');
+  DOM.resetSamplingBtn = document.getElementById('resetSamplingBtn');
+  DOM.settingsPersistHint = document.getElementById('settingsPersistHint');
 
   // 硬件展示
   DOM.hwCpuModel = document.getElementById('hwCpuModel');
@@ -245,9 +260,10 @@ function initDOMElements() {
   DOM.hwAdvice = document.getElementById('hwAdvice');
   DOM.btnApplyRec = document.getElementById('btnApplyRec');
 
-  // 线程调节
+  // 线程与上下文调节
   DOM.threadSlider = document.getElementById('threadSlider');
   DOM.threadValue = document.getElementById('threadValue');
+  DOM.ctxSizeSelect = document.getElementById('ctxSizeSelect');
   DOM.threadHint = document.getElementById('threadHint');
   DOM.applyThreadsBtn = document.getElementById('applyThreadsBtn');
 
@@ -256,6 +272,7 @@ function initDOMElements() {
 
   // 模型管理
   DOM.modelList = document.getElementById('modelList');
+  DOM.modelActionHint = document.getElementById('modelActionHint');
   DOM.modelUrlInput = document.getElementById('modelUrlInput');
   DOM.startDownloadBtn = document.getElementById('startDownloadBtn');
   DOM.aria2StatusBadge = document.getElementById('aria2StatusBadge');
@@ -263,20 +280,58 @@ function initDOMElements() {
   DOM.downloadTasksList = document.getElementById('downloadTasksList');
 }
 
-// --- 本地存储持久化 ---
+function applyParsedSettings(parsed) {
+  if (!parsed) return;
+  if (parsed.autoClean !== undefined) STATE.autoClean = Boolean(parsed.autoClean);
+  if (parsed.auto_clean !== undefined) STATE.autoClean = Boolean(parsed.auto_clean);
+  if (parsed.realtime !== undefined) STATE.realtime = Boolean(parsed.realtime);
+  if (parsed.dictPhonetics !== undefined) STATE.dictPhonetics = Boolean(parsed.dictPhonetics);
+  if (parsed.dict_phonetics !== undefined) STATE.dictPhonetics = Boolean(parsed.dict_phonetics);
+  if (parsed.dictExamples !== undefined) STATE.dictExamples = Boolean(parsed.dictExamples);
+  if (parsed.dict_examples !== undefined) STATE.dictExamples = Boolean(parsed.dict_examples);
+  if (parsed.translStyle || parsed.transl_style) STATE.translStyle = parsed.translStyle || parsed.transl_style;
+  if (parsed.mode) STATE.mode = parsed.mode;
+  if (parsed.sourceLang || parsed.source_lang) STATE.sourceLang = parsed.sourceLang || parsed.source_lang;
+  if (parsed.targetLang || parsed.target_lang) STATE.targetLang = parsed.targetLang || parsed.target_lang;
+  if (parsed.samplingMode || parsed.sampling_mode) STATE.samplingMode = parsed.samplingMode || parsed.sampling_mode;
+  if (parsed.temperature !== undefined) STATE.temperature = Number(parsed.temperature);
+  if (parsed.topP !== undefined) STATE.topP = Number(parsed.topP);
+  if (parsed.top_p !== undefined) STATE.topP = Number(parsed.top_p);
+  if (parsed.topK !== undefined) STATE.topK = Number(parsed.topK);
+  if (parsed.top_k !== undefined) STATE.topK = Number(parsed.top_k);
+  if (parsed.repeatPenalty !== undefined) STATE.repeatPenalty = Number(parsed.repeatPenalty);
+  if (parsed.repeat_penalty !== undefined) STATE.repeatPenalty = Number(parsed.repeat_penalty);
+  if (parsed.maxTokens !== undefined) STATE.maxTokens = Number(parsed.maxTokens);
+  if (parsed.max_tokens !== undefined) STATE.maxTokens = Number(parsed.max_tokens);
+  if (parsed.theme) STATE.theme = parsed.theme;
+}
+
+function syncSettingsControls() {
+  if (DOM.sourceLangSelect) DOM.sourceLangSelect.value = STATE.sourceLang;
+  if (DOM.targetLangSelect) DOM.targetLangSelect.value = STATE.targetLang;
+  if (DOM.modeSelect) DOM.modeSelect.value = STATE.mode;
+  if (DOM.optAutoClean) DOM.optAutoClean.checked = STATE.autoClean;
+  if (DOM.optRealtime) DOM.optRealtime.checked = STATE.realtime;
+  if (DOM.optDictPhonetics) DOM.optDictPhonetics.checked = STATE.dictPhonetics;
+  if (DOM.optDictExamples) DOM.optDictExamples.checked = STATE.dictExamples;
+  if (DOM.optTranslStyle) DOM.optTranslStyle.value = STATE.translStyle;
+  if (DOM.optSamplingMode) DOM.optSamplingMode.value = STATE.samplingMode;
+  if (DOM.customSamplingBox) {
+    DOM.customSamplingBox.style.display = STATE.samplingMode === 'custom' ? 'flex' : 'none';
+  }
+  if (DOM.optTemp) DOM.optTemp.value = STATE.temperature;
+  if (DOM.optTopP) DOM.optTopP.value = STATE.topP;
+  if (DOM.optTopK) DOM.optTopK.value = STATE.topK;
+  if (DOM.optRepeatPenalty) DOM.optRepeatPenalty.value = STATE.repeatPenalty;
+  if (DOM.optMaxTokens) DOM.optMaxTokens.value = STATE.maxTokens;
+}
+
+// --- 本地 + 服务端永久存储 ---
 function loadSettings() {
   try {
     const saved = localStorage.getItem(STORAGE_KEYS.SETTINGS);
     if (saved) {
-      const parsed = JSON.parse(saved);
-      STATE.autoClean = parsed.autoClean ?? true;
-      STATE.realtime = parsed.realtime ?? true;
-      STATE.dictPhonetics = parsed.dictPhonetics ?? false;
-      STATE.dictExamples = parsed.dictExamples ?? false;
-      STATE.translStyle = parsed.translStyle || 'general';
-      STATE.mode = parsed.mode || 'auto';
-      STATE.sourceLang = parsed.sourceLang || 'auto';
-      STATE.targetLang = parsed.targetLang || 'zh-Hans';
+      applyParsedSettings(JSON.parse(saved));
     }
 
     const savedHist = localStorage.getItem(STORAGE_KEYS.HISTORY);
@@ -295,7 +350,23 @@ function loadSettings() {
   }
 }
 
-function saveSettings() {
+async function loadServerSettings() {
+  try {
+    const res = await fetch(`${API_BASE}/api/settings`);
+    if (!res.ok) return;
+    const serverCfg = await res.json();
+    applyParsedSettings(serverCfg);
+    applyTheme(STATE.theme, false);
+    syncSettingsControls();
+    updateModeUI();
+    updateCharCount();
+    saveLocalSettings();
+  } catch (e) {
+    // 离线预览时回退 localStorage
+  }
+}
+
+function saveLocalSettings() {
   try {
     const toSave = {
       autoClean: STATE.autoClean,
@@ -305,7 +376,14 @@ function saveSettings() {
       translStyle: STATE.translStyle,
       mode: STATE.mode,
       sourceLang: STATE.sourceLang,
-      targetLang: STATE.targetLang
+      targetLang: STATE.targetLang,
+      samplingMode: STATE.samplingMode,
+      temperature: STATE.temperature,
+      topP: STATE.topP,
+      topK: STATE.topK,
+      repeatPenalty: STATE.repeatPenalty,
+      maxTokens: STATE.maxTokens,
+      theme: STATE.theme
     };
     localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(toSave));
   } catch (e) {
@@ -313,13 +391,49 @@ function saveSettings() {
   }
 }
 
-function applyTheme(theme) {
+let serverSaveTimer = null;
+
+function saveSettings() {
+  saveLocalSettings();
+  if (serverSaveTimer) clearTimeout(serverSaveTimer);
+  serverSaveTimer = setTimeout(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source_lang: STATE.sourceLang,
+          target_lang: STATE.targetLang,
+          mode: STATE.mode,
+          transl_style: STATE.translStyle,
+          dict_phonetics: STATE.dictPhonetics,
+          dict_examples: STATE.dictExamples,
+          auto_clean: STATE.autoClean,
+          realtime: STATE.realtime,
+          theme: STATE.theme,
+          sampling_mode: STATE.samplingMode,
+          temperature: STATE.temperature,
+          top_p: STATE.topP,
+          top_k: STATE.topK,
+          repeat_penalty: STATE.repeatPenalty,
+          max_tokens: STATE.maxTokens
+        })
+      });
+      if (res.ok && DOM.settingsPersistHint) {
+        DOM.settingsPersistHint.textContent = '✅ 已永久保存至服务端（跨浏览器与重启生效）。';
+      }
+    } catch (e) {}
+  }, 150);
+}
+
+function applyTheme(theme, persist = true) {
   STATE.theme = theme;
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem(STORAGE_KEYS.THEME, theme);
   if (DOM.themeToggleBtn) {
     DOM.themeToggleBtn.textContent = theme === 'dark' ? '☀️' : '🌙';
   }
+  if (persist) saveSettings();
 }
 
 // --- 词典单字自动感知 ---
@@ -396,18 +510,27 @@ async function executeStreamTranslate() {
   let mdFramePending = false;
 
   try {
+    const reqBody = {
+      text: text,
+      source_lang: STATE.sourceLang,
+      target_lang: STATE.targetLang,
+      mode: STATE.mode,
+      show_phonetics: STATE.dictPhonetics,
+      show_examples: STATE.dictExamples,
+      transl_style: STATE.translStyle
+    };
+    if (STATE.samplingMode === 'custom') {
+      reqBody.temperature = STATE.temperature;
+      reqBody.top_p = STATE.topP;
+      reqBody.top_k = STATE.topK;
+      reqBody.repeat_penalty = STATE.repeatPenalty;
+      reqBody.max_tokens = STATE.maxTokens;
+    }
+
     const response = await fetch(`${API_BASE}/api/translate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        text: text,
-        source_lang: STATE.sourceLang,
-        target_lang: STATE.targetLang,
-        mode: STATE.mode,
-        show_phonetics: STATE.dictPhonetics,
-        show_examples: STATE.dictExamples,
-        transl_style: STATE.translStyle
-      }),
+      body: JSON.stringify(reqBody),
       signal: STATE.abortController.signal
     });
 
@@ -857,16 +980,52 @@ async function loadModelsPanel() {
       });
     }
 
-    // 渲染本地模型列表
+    // 渲染本地模型列表（支持选择与切换）
     const models = data.models || [];
     if (models.length === 0) {
       DOM.modelList.textContent = 'models/ 目录下暂无 .gguf 模型，可通过上方预设或部署脚本下载。';
     } else {
-      DOM.modelList.innerHTML = models.map(m => {
+      DOM.modelList.innerHTML = '';
+      models.forEach(m => {
         const sizeText = m.size_mb >= 1024 ? `${(m.size_mb / 1024).toFixed(2)} GB` : `${m.size_mb} MB`;
-        const isLoaded = STATE.currentModel && STATE.currentModel.includes(m.filename);
-        return `<div>• <strong>${escapeHtml(m.filename)}</strong> (${sizeText})${isLoaded ? ' <span style="color:var(--accent-teal);">[当前活跃]</span>' : ''}</div>`;
-      }).join('');
+        const isActive = Boolean(m.is_active || (STATE.currentModel && STATE.currentModel.includes(m.filename)));
+        const isSelected = Boolean(m.is_selected);
+
+        let badgeHtml = '';
+        if (m.incomplete) {
+          badgeHtml = '<span style="color:var(--accent-amber);font-size:0.78rem;">[下载未完成]</span>';
+        } else if (m.valid_gguf === false) {
+          badgeHtml = '<span style="color:#ef4444;font-size:0.78rem;">[文件损坏]</span>';
+        } else if (isActive) {
+          badgeHtml = '<span style="color:var(--accent-teal);font-size:0.78rem;font-weight:600;">[运行中]</span>';
+        } else if (isSelected) {
+          badgeHtml = '<span style="color:var(--primary);font-size:0.78rem;">[已选默认 · 待重启]</span>';
+        }
+
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:0.6rem;padding:0.55rem 0.7rem;border-radius:0.6rem;border:1px solid var(--border-subtle);flex-wrap:wrap;';
+        row.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:0.15rem;">
+            <div><strong>${escapeHtml(m.filename)}</strong> <span style="color:var(--text-dim);">(${sizeText})</span> ${badgeHtml}</div>
+          </div>
+          <div>
+            ${isActive
+              ? '<button class="btn btn-sm" disabled style="opacity:0.6;">当前使用</button>'
+              : `<button class="btn btn-sm btn-primary" data-select="${escapeHtml(m.filename)}" ${m.incomplete || m.valid_gguf === false ? 'disabled' : ''}>切换使用</button>`
+            }
+          </div>
+        `;
+        const selBtn = row.querySelector('button[data-select]');
+        if (selBtn) {
+          selBtn.addEventListener('click', () => selectModel(m.filename, selBtn));
+        }
+        DOM.modelList.appendChild(row);
+      });
+    }
+
+    if (DOM.modelActionHint && data.service_supports_dynamic_env === false) {
+      DOM.modelActionHint.textContent = '⚠️ 检测到旧版 systemd 服务模板，切换后请运行 ./scripts/deploy_debian_arm.sh --upgrade-llama';
+      DOM.modelActionHint.style.color = 'var(--accent-amber)';
     }
 
     if (hasActiveTask && !modelPollTimer) {
@@ -877,6 +1036,47 @@ async function loadModelsPanel() {
     }
   } catch (e) {
     console.error('加载模型列表失败:', e);
+  }
+}
+
+async function selectModel(filename, btn) {
+  if (!filename) return;
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '切换中...';
+  }
+  if (DOM.modelActionHint) {
+    DOM.modelActionHint.textContent = `正在保存并切换至 ${filename}（重启 llama-server）...`;
+    DOM.modelActionHint.style.color = 'var(--primary)';
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/models/select`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.detail || '切换模型失败');
+    }
+    if (DOM.modelActionHint) {
+      DOM.modelActionHint.textContent = data.message;
+      DOM.modelActionHint.style.color = data.ready ? 'var(--accent-teal)' : 'var(--accent-amber)';
+    }
+    appendConsoleLog(`[Model] ${data.message}`);
+    await checkEngineStatus();
+    await loadModelsPanel();
+  } catch (e) {
+    if (DOM.modelActionHint) {
+      DOM.modelActionHint.textContent = `切换失败：${e.message}`;
+      DOM.modelActionHint.style.color = '#ef4444';
+    }
+    appendConsoleLog(`[Model Error] ${e.message}`);
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '切换使用';
+    }
   }
 }
 
@@ -916,7 +1116,9 @@ async function cancelModelDownload(taskId) {
   }
 }
 
-// --- 推理线程在线调节 ---
+// --- 推理线程与上下文在线调节（永久保存至 llama_env.conf） ---
+let latestRecommendedConfig = { threads: 3, ctx_size: 4096 };
+
 async function loadThreadConfig() {
   if (!DOM.threadSlider) return;
   try {
@@ -924,37 +1126,61 @@ async function loadThreadConfig() {
     if (!res.ok) return;
     const cfg = await res.json();
 
+    latestRecommendedConfig = {
+      threads: cfg.recommended_threads,
+      ctx_size: cfg.recommended_ctx || 4096
+    };
+
     DOM.threadSlider.max = cfg.total_threads;
     DOM.threadSlider.value = cfg.threads;
     DOM.threadValue.textContent = cfg.threads;
-    DOM.threadHint.textContent = `推荐 ${cfg.recommended_threads}（共 ${cfg.total_threads} 核心）· 点击「应用」保存并重启 llama-server 生效`;
+    if (DOM.ctxSizeSelect && cfg.ctx_size) {
+      const hasOpt = Array.from(DOM.ctxSizeSelect.options).some(o => Number(o.value) === cfg.ctx_size);
+      if (!hasOpt) {
+        const customOpt = document.createElement('option');
+        customOpt.value = String(cfg.ctx_size);
+        customOpt.textContent = String(cfg.ctx_size);
+        DOM.ctxSizeSelect.appendChild(customOpt);
+      }
+      DOM.ctxSizeSelect.value = String(cfg.ctx_size);
+    }
+    DOM.threadHint.textContent = `推荐 ${cfg.recommended_threads} 线程 / -c ${cfg.recommended_ctx || 4096}（共 ${cfg.total_threads} 核心）· 已永久保存于 llama_env.conf`;
   } catch (e) {
-    DOM.threadHint.textContent = '无法读取后端线程配置';
+    DOM.threadHint.textContent = '无法读取后端推理配置';
   }
 }
 
-async function applyThreadConfig() {
+async function applyThreadConfig(overrideThreads = null, overrideCtx = null) {
   if (!DOM.threadSlider) return;
-  const threads = parseInt(DOM.threadSlider.value, 10);
+  const threads = overrideThreads || parseInt(DOM.threadSlider.value, 10);
+  const ctxSize = overrideCtx || (DOM.ctxSizeSelect ? parseInt(DOM.ctxSizeSelect.value, 10) : 4096);
   if (!threads || threads < 1) return;
 
   DOM.applyThreadsBtn.disabled = true;
-  DOM.applyThreadsBtn.textContent = '应用中...';
-  DOM.threadHint.textContent = '正在写入配置并重启 llama-server（最长约 30 秒）...';
+  DOM.applyThreadsBtn.textContent = '保存中...';
+  if (DOM.btnApplyRec) DOM.btnApplyRec.disabled = true;
+  DOM.threadHint.textContent = '正在永久写入 llama_env.conf 并重启 llama-server...';
 
   try {
     const res = await fetch(`${API_BASE}/api/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ threads })
+      body: JSON.stringify({ threads, ctx_size: ctxSize })
     });
     const data = await res.json();
-    DOM.threadHint.textContent = data.message || data.detail || '操作完成';
+    if (!res.ok) throw new Error(data.detail || '保存失败');
+    DOM.threadSlider.value = data.threads;
+    DOM.threadValue.textContent = data.threads;
+    if (DOM.ctxSizeSelect && data.ctx_size) DOM.ctxSizeSelect.value = String(data.ctx_size);
+    DOM.threadHint.textContent = data.message || '已永久保存';
+    appendConsoleLog(`[Config] ${data.message}`);
+    await checkEngineStatus();
   } catch (e) {
-    DOM.threadHint.textContent = '应用失败：无法连接后端';
+    DOM.threadHint.textContent = `应用失败：${e.message || '无法连接后端'}`;
   } finally {
     DOM.applyThreadsBtn.disabled = false;
-    DOM.applyThreadsBtn.textContent = '应用';
+    DOM.applyThreadsBtn.textContent = '应用并永久保存';
+    if (DOM.btnApplyRec) DOM.btnApplyRec.disabled = false;
   }
 }
 
@@ -963,21 +1189,13 @@ export function initApp() {
   initDOMElements();
   populateLanguageSelects();
   loadSettings();
-  applyTheme(STATE.theme);
-
-  // 回显配置
-  DOM.sourceLangSelect.value = STATE.sourceLang;
-  DOM.targetLangSelect.value = STATE.targetLang;
-  DOM.modeSelect.value = STATE.mode;
-  if (DOM.optAutoClean) DOM.optAutoClean.checked = STATE.autoClean;
-  if (DOM.optRealtime) DOM.optRealtime.checked = STATE.realtime;
-  if (DOM.optDictPhonetics) DOM.optDictPhonetics.checked = STATE.dictPhonetics;
-  if (DOM.optDictExamples) DOM.optDictExamples.checked = STATE.dictExamples;
-  if (DOM.optTranslStyle) DOM.optTranslStyle.value = STATE.translStyle;
+  applyTheme(STATE.theme, false);
+  syncSettingsControls();
 
   updateModeUI();
   updateCharCount();
   renderHistory();
+  loadServerSettings();
   fetchHardwareInfo();
   checkEngineStatus();
   setInterval(checkEngineStatus, 10000);
@@ -1170,14 +1388,58 @@ export function initApp() {
     if (STATE.sourceText.trim()) scheduleTranslate(true);
   });
 
-  // 线程滑杆与应用按钮
+  if (DOM.optSamplingMode) {
+    DOM.optSamplingMode.addEventListener('change', (e) => {
+      STATE.samplingMode = e.target.value;
+      if (DOM.customSamplingBox) {
+        DOM.customSamplingBox.style.display = STATE.samplingMode === 'custom' ? 'flex' : 'none';
+      }
+      saveSettings();
+    });
+  }
+
+  const bindNumericSetting = (el, stateKey, isInt = false) => {
+    if (!el) return;
+    el.addEventListener('change', () => {
+      const val = isInt ? parseInt(el.value, 10) : parseFloat(el.value);
+      if (!Number.isNaN(val)) {
+        STATE[stateKey] = val;
+        saveSettings();
+      }
+    });
+  };
+  bindNumericSetting(DOM.optTemp, 'temperature');
+  bindNumericSetting(DOM.optTopP, 'topP');
+  bindNumericSetting(DOM.optTopK, 'topK', true);
+  bindNumericSetting(DOM.optRepeatPenalty, 'repeatPenalty');
+  bindNumericSetting(DOM.optMaxTokens, 'maxTokens', true);
+
+  if (DOM.resetSamplingBtn) {
+    DOM.resetSamplingBtn.addEventListener('click', () => {
+      STATE.samplingMode = 'auto';
+      STATE.temperature = 0.7;
+      STATE.topP = 0.6;
+      STATE.topK = 20;
+      STATE.repeatPenalty = 1.05;
+      STATE.maxTokens = 4096;
+      syncSettingsControls();
+      saveSettings();
+    });
+  }
+
+  // 线程滑杆、上下文与应用按钮
   if (DOM.threadSlider) {
     DOM.threadSlider.addEventListener('input', () => {
       DOM.threadValue.textContent = DOM.threadSlider.value;
     });
   }
   if (DOM.applyThreadsBtn) {
-    DOM.applyThreadsBtn.addEventListener('click', applyThreadConfig);
+    DOM.applyThreadsBtn.addEventListener('click', () => applyThreadConfig());
+  }
+  if (DOM.btnApplyRec) {
+    DOM.btnApplyRec.addEventListener('click', () => {
+      applyThreadConfig(latestRecommendedConfig.threads, latestRecommendedConfig.ctx_size);
+    });
   }
 
   // 快捷键支持 (Ctrl + Enter 立即强制重新翻译)

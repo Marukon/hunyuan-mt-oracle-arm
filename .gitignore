@@ -7,6 +7,8 @@ __pycache__/
 *.py[cod]
 backend/venv/
 backend/llama_env.conf
+backend/settings.json
+backend/*.tmp
 
 # 编辑器 / 系统
 .DS_Store

@@ -135,54 +135,125 @@ async def get_hardware():
 # 修改后自动尝试重启 hunyuan-llama 服务使其立即生效。
 # ---------------------------------------------------------------------------
 LLAMA_ENV_FILE = os.path.join(BASE_DIR, "llama_env.conf")
+SETTINGS_FILE = os.path.join(BASE_DIR, "settings.json")
 LLAMA_SERVICE = "hunyuan-llama.service"
+LLAMA_SERVICE_FILE = f"/etc/systemd/system/{LLAMA_SERVICE}"
+
+DEFAULT_USER_SETTINGS: Dict[str, Any] = {
+    "source_lang": "auto",
+    "target_lang": "zh-Hans",
+    "mode": "auto",
+    "transl_style": "general",
+    "dict_phonetics": False,
+    "dict_examples": False,
+    "auto_clean": True,
+    "realtime": True,
+    "theme": "light",
+    "sampling_mode": "auto",
+    "temperature": 0.7,
+    "top_p": 0.6,
+    "top_k": 20,
+    "repeat_penalty": 1.05,
+    "max_tokens": 4096,
+}
 
 
-def _read_llama_threads() -> Optional[int]:
+def _atomic_write_text(path: str, content: str):
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        f.write(content)
+    os.replace(tmp_path, path)
+
+
+def _read_llama_env() -> Dict[str, str]:
+    env: Dict[str, str] = {}
     try:
         with open(LLAMA_ENV_FILE, "r", encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
-                if line.startswith("LLAMA_THREADS="):
-                    return int(line.split("=", 1)[1].strip())
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip().strip('"').strip("'")
     except Exception:
         pass
-    return None
+    return env
 
 
-def _write_llama_threads(threads: int):
-    with open(LLAMA_ENV_FILE, "w", encoding="utf-8") as f:
-        f.write(f"LLAMA_THREADS={threads}\n")
+def _update_llama_env(updates: Dict[str, Any]) -> Dict[str, str]:
+    env = _read_llama_env()
+    for k, v in updates.items():
+        if v is not None:
+            env[k] = str(v)
+    lines = [f"{k}={v}" for k, v in env.items()]
+    _atomic_write_text(LLAMA_ENV_FILE, "\n".join(lines) + "\n")
+    return env
 
 
-class RuntimeConfigRequest(BaseModel):
-    threads: int
+def _read_int_env(env: Dict[str, str], key: str) -> Optional[int]:
+    val = env.get(key)
+    if val is None:
+        return None
+    try:
+        return int(val)
+    except ValueError:
+        return None
 
 
-@app.get("/api/config")
-async def get_runtime_config():
-    """读取当前推理线程配置"""
-    total = get_arm_cpu_info()["total_threads"]
-    return {
-        "threads": _read_llama_threads() or total,
-        "total_threads": total,
-        "recommended_threads": get_debian_arm_recommendations()["recommended_threads"],
-        "env_file": LLAMA_ENV_FILE
-    }
+def _read_user_settings() -> Dict[str, Any]:
+    merged = dict(DEFAULT_USER_SETTINGS)
+    try:
+        with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
+            saved = json.load(f)
+        if isinstance(saved, dict):
+            for k in DEFAULT_USER_SETTINGS:
+                if k in saved:
+                    merged[k] = saved[k]
+    except Exception:
+        pass
+    return merged
 
 
-@app.post("/api/config")
-async def set_runtime_config(req: RuntimeConfigRequest):
-    """设置推理线程数并尝试自动重启 llama-server 生效"""
-    total = get_arm_cpu_info()["total_threads"]
-    if req.threads < 1 or req.threads > total:
-        raise HTTPException(status_code=400, detail=f"threads 必须在 1 ~ {total} 之间")
+def _write_user_settings(updates: Dict[str, Any]) -> Dict[str, Any]:
+    merged = _read_user_settings()
+    for k, v in updates.items():
+        if k in DEFAULT_USER_SETTINGS and v is not None:
+            merged[k] = v
+    _atomic_write_text(SETTINGS_FILE, json.dumps(merged, ensure_ascii=False, indent=2) + "\n")
+    return merged
 
-    _write_llama_threads(req.threads)
 
-    # 尝试热应用：需要 sudo 免密 (sudoers NOPASSWD: systemctl restart hunyuan-llama)
+def _service_supports_dynamic_env() -> bool:
+    try:
+        if not os.path.exists(LLAMA_SERVICE_FILE):
+            return True
+        with open(LLAMA_SERVICE_FILE, "r", encoding="utf-8", errors="ignore") as f:
+            content = f.read()
+        return "LLAMA_MODEL" in content
+    except Exception:
+        return True
+
+
+def _is_valid_gguf(path: str) -> bool:
+    try:
+        if os.path.exists(path + ".aria2"):
+            return False
+        if not os.path.isfile(path) or os.path.getsize(path) < 1024:
+            return False
+        with open(path, "rb") as f:
+            return f.read(4) == b"GGUF"
+    except Exception:
+        return False
+
+
+async def _restart_llama_service(wait_ready: bool = True) -> Dict[str, Any]:
+    """尝试热重启 hunyuan-llama.service 并探测健康状态"""
     applied = False
-    message = f"已保存线程数 {req.threads}。请手动执行: sudo systemctl restart {LLAMA_SERVICE} 使其生效。"
+    ready = False
+    error_detail = ""
+    loaded_model = None
+    needs_service_update = not _service_supports_dynamic_env()
+
     try:
         proc = await asyncio.create_subprocess_exec(
             "sudo", "-n", "systemctl", "restart", LLAMA_SERVICE,
@@ -192,17 +263,143 @@ async def set_runtime_config(req: RuntimeConfigRequest):
         _, stderr = await asyncio.wait_for(proc.communicate(), timeout=45)
         if proc.returncode == 0:
             applied = True
-            message = f"已保存并重启 llama-server，线程数 {req.threads} 立即生效。"
         else:
-            err = (stderr or b"").decode(errors="ignore").strip()
-            if err:
-                message += f"（自动重启失败：{err}）"
+            error_detail = (stderr or b"").decode(errors="ignore").strip()
     except FileNotFoundError:
-        pass
-    except Exception:
-        pass
+        error_detail = "未找到 sudo/systemctl（非 systemd 环境）"
+    except Exception as e:
+        error_detail = str(e)
 
-    return {"applied": applied, "threads": req.threads, "message": message}
+    if applied and wait_ready:
+        engine.detected_model = ""
+        for _ in range(30):
+            try:
+                res = await engine.client.get(f"{engine.llama_server_url}/health", timeout=1.5)
+                if res.status_code == 200:
+                    ready = True
+                    loaded_model = await engine.refresh_loaded_model()
+                    break
+            except Exception:
+                pass
+            await asyncio.sleep(0.5)
+
+    return {
+        "applied": applied,
+        "ready": ready,
+        "loaded_model": loaded_model,
+        "error_detail": error_detail,
+        "needs_service_update": needs_service_update,
+    }
+
+
+class RuntimeConfigRequest(BaseModel):
+    threads: Optional[int] = None
+    ctx_size: Optional[int] = None
+
+
+class UserSettingsRequest(BaseModel):
+    source_lang: Optional[str] = None
+    target_lang: Optional[str] = None
+    mode: Optional[str] = None
+    transl_style: Optional[str] = None
+    dict_phonetics: Optional[bool] = None
+    dict_examples: Optional[bool] = None
+    auto_clean: Optional[bool] = None
+    realtime: Optional[bool] = None
+    theme: Optional[str] = None
+    sampling_mode: Optional[str] = None
+    temperature: Optional[float] = None
+    top_p: Optional[float] = None
+    top_k: Optional[int] = None
+    repeat_penalty: Optional[float] = None
+    max_tokens: Optional[int] = None
+
+
+class SelectModelRequest(BaseModel):
+    filename: str
+
+
+@app.get("/api/config")
+async def get_runtime_config():
+    """读取当前持久化推理引擎配置 (线程数、上下文长度、已选模型)"""
+    env = _read_llama_env()
+    recs = get_debian_arm_recommendations()
+    total = get_arm_cpu_info()["total_threads"]
+    selected_path = env.get("LLAMA_MODEL", "")
+    return {
+        "threads": _read_int_env(env, "LLAMA_THREADS") or recs["recommended_threads"],
+        "ctx_size": _read_int_env(env, "LLAMA_CTX") or recs["recommended_ctx"],
+        "selected_model": os.path.basename(selected_path) if selected_path else "",
+        "total_threads": total,
+        "recommended_threads": recs["recommended_threads"],
+        "recommended_ctx": recs["recommended_ctx"],
+        "env_file": LLAMA_ENV_FILE,
+        "service_supports_dynamic_env": _service_supports_dynamic_env(),
+    }
+
+
+@app.post("/api/config")
+async def set_runtime_config(req: RuntimeConfigRequest):
+    """永久保存推理线程数 / 上下文长度到 llama_env.conf 并尝试重启 llama-server"""
+    env = _read_llama_env()
+    recs = get_debian_arm_recommendations()
+    total = get_arm_cpu_info()["total_threads"]
+
+    threads = req.threads if req.threads is not None else (_read_int_env(env, "LLAMA_THREADS") or recs["recommended_threads"])
+    ctx_size = req.ctx_size if req.ctx_size is not None else (_read_int_env(env, "LLAMA_CTX") or recs["recommended_ctx"])
+
+    if threads < 1 or threads > total:
+        raise HTTPException(status_code=400, detail=f"threads 必须在 1 ~ {total} 之间")
+    if ctx_size < 512 or ctx_size > 32768:
+        raise HTTPException(status_code=400, detail="ctx_size 必须在 512 ~ 32768 之间")
+
+    _update_llama_env({"LLAMA_THREADS": threads, "LLAMA_CTX": ctx_size})
+    restart = await _restart_llama_service(wait_ready=True)
+
+    if restart["applied"]:
+        if restart["needs_service_update"]:
+            message = f"已永久保存配置（线程={threads}, 上下文={ctx_size}）。提示：请运行一次 ./scripts/deploy_debian_arm.sh 更新 systemd 模板以启用动态上下文。"
+        elif restart["ready"]:
+            message = f"已永久保存并重启 llama-server：线程 {threads} · 上下文 {ctx_size} 立即生效。"
+        else:
+            message = f"已永久保存并触发重启（线程={threads}, 上下文={ctx_size}），llama-server 正在加载中。"
+    else:
+        message = f"已永久保存到 {LLAMA_ENV_FILE}（线程={threads}, 上下文={ctx_size}）。请执行 sudo systemctl restart {LLAMA_SERVICE} 使其生效。"
+        if restart["error_detail"]:
+            message += f"（自动重启返回：{restart['error_detail']}）"
+
+    return {
+        "applied": restart["applied"],
+        "ready": restart["ready"],
+        "threads": threads,
+        "ctx_size": ctx_size,
+        "message": message,
+    }
+
+
+@app.get("/api/settings")
+async def get_user_settings():
+    """读取服务端永久保存的前端与优化设置"""
+    return _read_user_settings()
+
+
+@app.post("/api/settings")
+async def save_user_settings(req: UserSettingsRequest):
+    """永久保存前端与优化设置到 settings.json"""
+    updates = req.model_dump(exclude_none=True)
+    if "temperature" in updates and not (0.0 <= updates["temperature"] <= 2.0):
+        raise HTTPException(status_code=400, detail="temperature 必须在 0.0 ~ 2.0 之间")
+    if "top_p" in updates and not (0.0 < updates["top_p"] <= 1.0):
+        raise HTTPException(status_code=400, detail="top_p 必须在 0.0 ~ 1.0 之间")
+    if "top_k" in updates and not (-1 <= updates["top_k"] <= 200):
+        raise HTTPException(status_code=400, detail="top_k 必须在 -1 ~ 200 之间")
+    if "repeat_penalty" in updates and not (0.5 <= updates["repeat_penalty"] <= 2.0):
+        raise HTTPException(status_code=400, detail="repeat_penalty 必须在 0.5 ~ 2.0 之间")
+    if "max_tokens" in updates and not (64 <= updates["max_tokens"] <= 16384):
+        raise HTTPException(status_code=400, detail="max_tokens 必须在 64 ~ 16384 之间")
+
+    saved = _write_user_settings(updates)
+    return {"saved": True, "settings": saved}
 
 _ARIA2_VERSION_CACHE: Optional[Dict[str, Any]] = None
 
@@ -246,11 +443,13 @@ async def get_engine_status():
     except Exception:
         pass
 
-    # 扫描已安装的模型
+    # 扫描已安装的模型与持久化选中模型
     model_files = sorted(
         os.path.basename(p) for p in glob.glob(os.path.join(MODELS_DIR, "*.gguf"))
     )
-    active_model = loaded_model or (
+    env = _read_llama_env()
+    selected_model = os.path.basename(env["LLAMA_MODEL"]) if env.get("LLAMA_MODEL") else ""
+    active_model = loaded_model or selected_model or (
         model_files[0] if model_files else "Hy-MT3-1.8B-Q4_K_M.gguf (等待装载)"
     )
     aria2_info = await _get_aria2_info()
@@ -261,6 +460,7 @@ async def get_engine_status():
         "is_ready": is_ready,
         "current_model": active_model,
         "loaded_model": loaded_model,
+        "selected_model": selected_model,
         "models_available": model_files,
         "aria2": aria2_info,
         "sampling_profile": engine.get_recommended_sampling(active_model),
@@ -285,6 +485,14 @@ async def stream_translate_api(req: TranslateRequest):
     if not req.text.strip():
         raise HTTPException(status_code=400, detail="Text cannot be empty")
 
+    saved_settings = _read_user_settings()
+    custom_sampling = saved_settings.get("sampling_mode") == "custom" and req.mode != "dictionary"
+    eff_temp = req.temperature if req.temperature is not None else (saved_settings["temperature"] if custom_sampling else None)
+    eff_top_p = req.top_p if req.top_p is not None else (saved_settings["top_p"] if custom_sampling else None)
+    eff_top_k = req.top_k if req.top_k is not None else (saved_settings["top_k"] if custom_sampling else None)
+    eff_repeat = req.repeat_penalty if req.repeat_penalty is not None else (saved_settings["repeat_penalty"] if custom_sampling else None)
+    eff_max_tokens = req.max_tokens if req.max_tokens is not None else (saved_settings["max_tokens"] if custom_sampling else None)
+
     async def event_generator():
         start_time = time.time()
         token_count = 0
@@ -297,11 +505,11 @@ async def stream_translate_api(req: TranslateRequest):
                 show_phonetics=req.show_phonetics,
                 show_examples=req.show_examples,
                 transl_style=req.transl_style,
-                temperature=req.temperature,
-                top_p=req.top_p,
-                top_k=req.top_k,
-                repeat_penalty=req.repeat_penalty,
-                max_tokens=req.max_tokens,
+                temperature=eff_temp,
+                top_p=eff_top_p,
+                top_k=eff_top_k,
+                repeat_penalty=eff_repeat,
+                max_tokens=eff_max_tokens,
                 glossary=req.glossary,
                 context=req.context,
             ):
@@ -359,23 +567,84 @@ _ARIA2_PROGRESS_RE = re.compile(
 
 @app.get("/api/models")
 async def list_models():
-    """列出 models/ 目录下的可用 GGUF 模型、预设与下载任务"""
+    """列出 models/ 目录下的可用 GGUF 模型、当前选中/活跃模型、预设与下载任务"""
+    env = _read_llama_env()
+    selected_name = os.path.basename(env["LLAMA_MODEL"]) if env.get("LLAMA_MODEL") else ""
+    active_name = os.path.basename(engine.detected_model) if engine.detected_model else ""
+
     files = []
     for p in sorted(glob.glob(os.path.join(MODELS_DIR, "*.gguf"))):
+        name = os.path.basename(p)
         size_bytes = os.path.getsize(p)
         size_mb = round(size_bytes / (1024 * 1024), 1)
+        incomplete = os.path.exists(p + ".aria2")
+        valid_gguf = _is_valid_gguf(p)
         files.append({
-            "filename": os.path.basename(p),
+            "filename": name,
             "size_mb": size_mb,
             "path": p,
+            "valid_gguf": valid_gguf,
+            "incomplete": incomplete,
+            "is_selected": bool(selected_name and name == selected_name),
+            "is_active": bool(active_name and active_name.endswith(name)),
         })
     aria2_info = await _get_aria2_info()
     return {
         "models_dir": MODELS_DIR,
+        "selected_model": selected_name,
+        "active_model": active_name,
+        "service_supports_dynamic_env": _service_supports_dynamic_env(),
         "models": files,
         "presets": HYMT3_MODEL_PRESETS,
         "aria2": aria2_info,
         "downloads": download_tasks,
+    }
+
+
+@app.post("/api/models/select")
+async def select_active_model(req: SelectModelRequest):
+    """选择并永久保存当前启用的 GGUF 模型，随后尝试重启 llama-server"""
+    filename = os.path.basename((req.filename or "").strip())
+    if not filename or filename in (".", ".."):
+        raise HTTPException(status_code=400, detail="无效的模型文件名")
+
+    target_path = os.path.join(MODELS_DIR, filename)
+    if not os.path.isfile(target_path):
+        raise HTTPException(status_code=404, detail=f"模型不存在: {filename}")
+    if os.path.exists(target_path + ".aria2"):
+        raise HTTPException(status_code=400, detail=f"模型 {filename} 尚未下载完成（存在 .aria2 断点文件）")
+    if not _is_valid_gguf(target_path):
+        raise HTTPException(status_code=400, detail=f"文件 {filename} 未通过 GGUF 格式校验（可能下载损坏或不完整）")
+
+    _update_llama_env({"LLAMA_MODEL": target_path})
+    restart = await _restart_llama_service(wait_ready=True)
+
+    if restart["needs_service_update"]:
+        message = (
+            f"已将默认模型永久保存为 {filename}。"
+            "检测到旧版 systemd 服务文件尚未读取 LLAMA_MODEL 变量，请在服务器运行一次 "
+            "./scripts/deploy_debian_arm.sh --upgrade-llama 完成服务模板升级。"
+        )
+    elif restart["applied"] and restart["ready"]:
+        message = f"已永久切换并加载模型：{filename}"
+    elif restart["applied"] and not restart["ready"]:
+        message = (
+            f"已保存模型 {filename} 并触发重启，但 llama-server 暂未就绪。"
+            "若升级前编译过旧版 llama-server，请执行 ./scripts/deploy_debian_arm.sh --upgrade-llama 重新编译最新版本。"
+        )
+    else:
+        message = f"已将模型永久保存为 {filename}。请手动执行: sudo systemctl restart {LLAMA_SERVICE} 使其生效。"
+        if restart["error_detail"]:
+            message += f"（自动重启返回：{restart['error_detail']}）"
+
+    return {
+        "selected_model": filename,
+        "model_path": target_path,
+        "applied": restart["applied"],
+        "ready": restart["ready"],
+        "loaded_model": restart["loaded_model"],
+        "needs_service_update": restart["needs_service_update"],
+        "message": message,
     }
 
 
