@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.3.0';
-import { renderMarkdown } from './markdown.js?v=2.3.0';
+import { cleanPdfText } from './text_cleaner.js?v=2.4.0';
+import { renderMarkdown } from './markdown.js?v=2.4.0';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -259,6 +259,7 @@ function initDOMElements() {
   DOM.hwMem = document.getElementById('hwMem');
   DOM.hwAdvice = document.getElementById('hwAdvice');
   DOM.btnApplyRec = document.getElementById('btnApplyRec');
+  DOM.recConfigBadge = document.getElementById('recConfigBadge');
 
   // 线程与上下文调节
   DOM.threadSlider = document.getElementById('threadSlider');
@@ -674,7 +675,7 @@ function renderHistory() {
   const countBadge = document.getElementById('historyCountBadge');
   if (countBadge) {
     countBadge.textContent = STATE.history.length;
-    countBadge.style.display = STATE.history.length > 0 ? 'inline-block' : 'none';
+    countBadge.style.display = STATE.history.length > 0 ? 'inline-flex' : 'none';
   }
 
   if (STATE.history.length === 0) {
@@ -850,12 +851,27 @@ async function fetchHardwareInfo() {
 }
 
 let lastLoggedStatus = '';
+let reloadPollTimer = null;
 
 function appendConsoleLog(line) {
   if (!DOM.consoleLogs) return;
   const now = new Date().toLocaleTimeString('zh-CN', { hour12: false });
   DOM.consoleLogs.textContent += `\n[${now}] ${line}`;
   DOM.consoleLogs.scrollTop = DOM.consoleLogs.scrollHeight;
+}
+
+function stopReloadPoll() {
+  if (reloadPollTimer) {
+    clearInterval(reloadPollTimer);
+    reloadPollTimer = null;
+  }
+}
+
+function startReloadPoll() {
+  if (reloadPollTimer) return;
+  reloadPollTimer = setInterval(() => {
+    checkEngineStatus();
+  }, 1000);
 }
 
 // 获取引擎就绪状态
@@ -868,9 +884,18 @@ async function checkEngineStatus() {
     STATE.currentModel = data.current_model || '';
 
     if (data.is_ready) {
+      STATE.isSwitchingModel = false;
+      STATE.switchingTarget = '';
+      stopReloadPoll();
       DOM.engineStatusDot.className = 'status-dot';
       DOM.engineStatusText.textContent = data.message;
+    } else if (data.is_reloading || data.status === 'loading' || STATE.isSwitchingModel) {
+      const targetName = STATE.switchingTarget || data.current_model || '';
+      DOM.engineStatusDot.className = 'status-dot yellow';
+      DOM.engineStatusText.textContent = data.is_reloading ? data.message : `模型重载中 (${targetName})...`;
+      startReloadPoll();
     } else {
+      stopReloadPoll();
       DOM.engineStatusDot.className = 'status-dot yellow';
       DOM.engineStatusText.textContent = data.message;
     }
@@ -880,10 +905,18 @@ async function checkEngineStatus() {
       lastLoggedStatus = summary;
       const ariaInfo = data.aria2?.available ? `aria2 ${data.aria2.version || 'ready'}` : 'aria2 未安装(httpx降级)';
       appendConsoleLog(`[Status] ${data.message} · 模型: ${data.current_model} · 下载器: ${ariaInfo}`);
+      if (data.is_ready) {
+        loadModelsPanel();
+      }
     }
   } catch (e) {
-    DOM.engineStatusDot.className = 'status-dot red';
-    DOM.engineStatusText.textContent = '服务端连接中断';
+    if (STATE.isSwitchingModel) {
+      DOM.engineStatusDot.className = 'status-dot yellow';
+      DOM.engineStatusText.textContent = `模型重载中 (${STATE.switchingTarget || 'llama-server'})...`;
+    } else {
+      DOM.engineStatusDot.className = 'status-dot red';
+      DOM.engineStatusText.textContent = '服务端连接中断';
+    }
   }
 }
 
@@ -905,15 +938,15 @@ function formatBytes(bytes) {
 function getModelSpeedMeta(filename) {
   const lower = (filename || '').toLowerCase();
   if (lower.includes('30b') || lower.includes('a3b')) {
-    return { label: '旗舰级（需16G+内存）', cls: 'quality' };
+    return { label: '旗舰级（需16G+）', shortLabel: '旗舰需16G+', cls: 'quality' };
   }
   if (lower.includes('7b')) {
-    return { label: '效果更好 · 很慢', cls: 'quality' };
+    return { label: '效果更好 · 很慢', shortLabel: '效果好·很慢', cls: 'quality' };
   }
   if (lower.includes('q8')) {
-    return { label: '效果好但慢', cls: 'quality' };
+    return { label: '效果好但慢', shortLabel: '效果好但慢', cls: 'quality' };
   }
-  return { label: '日常推荐 · 速度快', cls: 'fast' };
+  return { label: '日常推荐 · 速度快', shortLabel: '日常推荐·快', cls: 'fast' };
 }
 
 function updateMainModelSelector(data) {
@@ -924,7 +957,7 @@ function updateMainModelSelector(data) {
   if (models.length === 0) {
     const opt = document.createElement('option');
     opt.value = '';
-    opt.textContent = '暂无可用模型（点击右上角设置下载）';
+    opt.textContent = '暂无可用模型（设置中下载）';
     DOM.mainModelSelect.appendChild(opt);
     DOM.mainModelSelect.disabled = true;
     return;
@@ -937,7 +970,7 @@ function updateMainModelSelector(data) {
     const shortName = m.filename.replace(/\.gguf$/i, '');
     const opt = document.createElement('option');
     opt.value = m.filename;
-    opt.textContent = `${shortName} · ${meta.label}`;
+    opt.textContent = `${shortName}（${meta.shortLabel}）`;
     const isActive = Boolean(m.is_active || (STATE.currentModel && STATE.currentModel.includes(m.filename)));
     if (isActive || (!activeVal && m.is_selected)) {
       activeVal = m.filename;
@@ -1105,19 +1138,23 @@ async function loadModelsPanel() {
 
 async function selectModel(filename, btn) {
   if (!filename) return;
+  STATE.isSwitchingModel = true;
+  STATE.switchingTarget = filename;
+  startReloadPoll();
+
   if (btn) {
     btn.disabled = true;
-    btn.textContent = '切换中...';
+    btn.textContent = '重载中...';
   }
   if (DOM.mainModelSelect) {
     DOM.mainModelSelect.disabled = true;
   }
   if (DOM.engineStatusDot && DOM.engineStatusText) {
     DOM.engineStatusDot.className = 'status-dot yellow';
-    DOM.engineStatusText.textContent = `正在切换至 ${filename}...`;
+    DOM.engineStatusText.textContent = `模型重载中 (${filename})...`;
   }
   if (DOM.modelActionHint) {
-    DOM.modelActionHint.textContent = `正在保存并切换至 ${filename}（重启 llama-server）...`;
+    DOM.modelActionHint.textContent = `模型重载中，正在保存并加载 ${filename}...`;
     DOM.modelActionHint.style.color = 'var(--primary)';
   }
 
@@ -1136,9 +1173,17 @@ async function selectModel(filename, btn) {
       DOM.modelActionHint.style.color = data.ready ? 'var(--accent-teal)' : 'var(--accent-amber)';
     }
     appendConsoleLog(`[Model] ${data.message}`);
+    if (data.ready) {
+      STATE.isSwitchingModel = false;
+      STATE.switchingTarget = '';
+      stopReloadPoll();
+    }
     await checkEngineStatus();
     await loadModelsPanel();
   } catch (e) {
+    STATE.isSwitchingModel = false;
+    STATE.switchingTarget = '';
+    stopReloadPoll();
     if (DOM.modelActionHint) {
       DOM.modelActionHint.textContent = `切换失败：${e.message}`;
       DOM.modelActionHint.style.color = '#ef4444';
@@ -1194,7 +1239,20 @@ async function cancelModelDownload(taskId) {
 }
 
 // --- 推理线程与上下文在线调节（永久保存至 llama_env.conf） ---
-let latestRecommendedConfig = { threads: 3, ctx_size: 4096 };
+let latestRecommendedConfig = { threads: 2, ctx_size: 8192 };
+
+function updateRecButtonState() {
+  if (!DOM.threadSlider) return;
+  const curThreads = parseInt(DOM.threadSlider.value, 10);
+  const curCtx = DOM.ctxSizeSelect ? parseInt(DOM.ctxSizeSelect.value, 10) : latestRecommendedConfig.ctx_size;
+  const isRec = curThreads === latestRecommendedConfig.threads && curCtx === latestRecommendedConfig.ctx_size;
+  if (DOM.btnApplyRec) {
+    DOM.btnApplyRec.style.display = isRec ? 'none' : 'inline-flex';
+  }
+  if (DOM.recConfigBadge) {
+    DOM.recConfigBadge.style.display = isRec ? 'inline-flex' : 'none';
+  }
+}
 
 async function loadThreadConfig() {
   if (!DOM.threadSlider) return;
@@ -1222,6 +1280,7 @@ async function loadThreadConfig() {
       DOM.ctxSizeSelect.value = String(cfg.ctx_size);
     }
     DOM.threadHint.textContent = `推荐 ${cfg.recommended_threads} 线程 / -c ${cfg.recommended_ctx || 4096}（共 ${cfg.total_threads} 核心）· 已永久保存于 llama_env.conf`;
+    updateRecButtonState();
   } catch (e) {
     DOM.threadHint.textContent = '无法读取后端推理配置';
   }
@@ -1232,6 +1291,14 @@ async function applyThreadConfig(overrideThreads = null, overrideCtx = null) {
   const threads = overrideThreads || parseInt(DOM.threadSlider.value, 10);
   const ctxSize = overrideCtx || (DOM.ctxSizeSelect ? parseInt(DOM.ctxSizeSelect.value, 10) : 4096);
   if (!threads || threads < 1) return;
+
+  STATE.isSwitchingModel = true;
+  STATE.switchingTarget = STATE.currentModel || 'llama-server';
+  startReloadPoll();
+  if (DOM.engineStatusDot && DOM.engineStatusText) {
+    DOM.engineStatusDot.className = 'status-dot yellow';
+    DOM.engineStatusText.textContent = `模型重载中 (${STATE.switchingTarget})...`;
+  }
 
   DOM.applyThreadsBtn.disabled = true;
   DOM.applyThreadsBtn.textContent = '保存中...';
@@ -1250,10 +1317,20 @@ async function applyThreadConfig(overrideThreads = null, overrideCtx = null) {
     DOM.threadValue.textContent = data.threads;
     if (DOM.ctxSizeSelect && data.ctx_size) DOM.ctxSizeSelect.value = String(data.ctx_size);
     DOM.threadHint.textContent = data.message || '已永久保存';
+    updateRecButtonState();
     appendConsoleLog(`[Config] ${data.message}`);
+    if (data.ready) {
+      STATE.isSwitchingModel = false;
+      STATE.switchingTarget = '';
+      stopReloadPoll();
+    }
     await checkEngineStatus();
   } catch (e) {
+    STATE.isSwitchingModel = false;
+    STATE.switchingTarget = '';
+    stopReloadPoll();
     DOM.threadHint.textContent = `应用失败：${e.message || '无法连接后端'}`;
+    await checkEngineStatus();
   } finally {
     DOM.applyThreadsBtn.disabled = false;
     DOM.applyThreadsBtn.textContent = '应用并永久保存';
@@ -1521,7 +1598,11 @@ export function initApp() {
   if (DOM.threadSlider) {
     DOM.threadSlider.addEventListener('input', () => {
       DOM.threadValue.textContent = DOM.threadSlider.value;
+      updateRecButtonState();
     });
+  }
+  if (DOM.ctxSizeSelect) {
+    DOM.ctxSizeSelect.addEventListener('change', updateRecButtonState);
   }
   if (DOM.applyThreadsBtn) {
     DOM.applyThreadsBtn.addEventListener('click', () => applyThreadConfig());

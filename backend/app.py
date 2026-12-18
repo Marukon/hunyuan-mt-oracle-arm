@@ -250,13 +250,34 @@ def _is_valid_gguf(path: str) -> bool:
         return False
 
 
-async def _restart_llama_service(wait_ready: bool = True) -> Dict[str, Any]:
+_RELOAD_STATE: Dict[str, Any] = {"active": False, "target_model": "", "started_at": 0.0}
+
+
+async def _is_systemd_llama_activating() -> bool:
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "systemctl", "is-active", LLAMA_SERVICE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=2)
+        state = (stdout or b"").decode(errors="ignore").strip().lower()
+        return state in ("activating", "reloading")
+    except Exception:
+        return False
+
+
+async def _restart_llama_service(wait_ready: bool = True, target_model: str = "") -> Dict[str, Any]:
     """尝试热重启 hunyuan-llama.service 并探测健康状态"""
     applied = False
     ready = False
     error_detail = ""
     loaded_model = None
     needs_service_update = not _service_supports_dynamic_env()
+
+    _RELOAD_STATE["active"] = True
+    _RELOAD_STATE["target_model"] = target_model or _RELOAD_STATE.get("target_model", "")
+    _RELOAD_STATE["started_at"] = time.time()
 
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -269,10 +290,13 @@ async def _restart_llama_service(wait_ready: bool = True) -> Dict[str, Any]:
             applied = True
         else:
             error_detail = (stderr or b"").decode(errors="ignore").strip()
+            _RELOAD_STATE["active"] = False
     except FileNotFoundError:
         error_detail = "未找到 sudo/systemctl（非 systemd 环境）"
+        _RELOAD_STATE["active"] = False
     except Exception as e:
         error_detail = str(e)
+        _RELOAD_STATE["active"] = False
 
     if applied and wait_ready:
         engine.detected_model = ""
@@ -282,6 +306,7 @@ async def _restart_llama_service(wait_ready: bool = True) -> Dict[str, Any]:
                 if res.status_code == 200:
                     ready = True
                     loaded_model = await engine.refresh_loaded_model()
+                    _RELOAD_STATE["active"] = False
                     break
             except Exception:
                 pass
@@ -436,16 +461,28 @@ async def _get_aria2_info() -> Dict[str, Any]:
 
 @app.get("/api/status")
 async def get_engine_status():
-    """获取混元大模型与 llama-server 的运行状态"""
+    """获取混元大模型与 llama-server 的运行状态（含模型重载中探测）"""
     is_ready = False
+    is_reloading = False
     loaded_model = None
     try:
         res = await engine.client.get(f"{engine.llama_server_url}/health", timeout=2.0)
         if res.status_code == 200:
             is_ready = True
+            _RELOAD_STATE["active"] = False
             loaded_model = await engine.refresh_loaded_model()
+        elif res.status_code == 503:
+            is_reloading = True
     except Exception:
         pass
+
+    if not is_ready and not is_reloading:
+        if _RELOAD_STATE["active"] and (time.time() - _RELOAD_STATE["started_at"] < 60):
+            is_reloading = True
+        elif await _is_systemd_llama_activating():
+            is_reloading = True
+        else:
+            _RELOAD_STATE["active"] = False
 
     # 扫描已安装的模型与持久化选中模型
     model_files = sorted(
@@ -453,26 +490,34 @@ async def get_engine_status():
     )
     env = _read_llama_env()
     selected_model = os.path.basename(env["LLAMA_MODEL"]) if env.get("LLAMA_MODEL") else ""
-    active_model = loaded_model or selected_model or (
+    reload_target = _RELOAD_STATE.get("target_model", "") if is_reloading else ""
+    active_model = loaded_model or reload_target or selected_model or (
         model_files[0] if model_files else "Hy-MT3-1.8B-Q4_K_M.gguf (等待装载)"
     )
     aria2_info = await _get_aria2_info()
 
+    if is_ready:
+        status_code = "ready"
+        status_msg = f"引擎就绪 ({os.path.basename(active_model)})"
+    elif is_reloading:
+        status_code = "loading"
+        status_msg = f"模型重载中 ({os.path.basename(active_model)})..."
+    else:
+        status_code = "offline_preview"
+        status_msg = "演示预览模式 (本地 llama-server 暂未就绪)"
+
     return {
-        "status": "ready" if is_ready else "offline_preview",
+        "status": status_code,
         "llama_server_url": engine.llama_server_url,
         "is_ready": is_ready,
+        "is_reloading": is_reloading,
         "current_model": active_model,
         "loaded_model": loaded_model,
         "selected_model": selected_model,
         "models_available": model_files,
         "aria2": aria2_info,
         "sampling_profile": engine.get_recommended_sampling(active_model),
-        "message": (
-            f"引擎就绪 ({os.path.basename(active_model)})"
-            if is_ready
-            else "演示预览模式 (本地 llama-server 暂未就绪)"
-        ),
+        "message": status_msg,
     }
 
 @app.post("/api/clean")
@@ -621,7 +666,7 @@ async def select_active_model(req: SelectModelRequest):
         raise HTTPException(status_code=400, detail=f"文件 {filename} 未通过 GGUF 格式校验（可能下载损坏或不完整）")
 
     _update_llama_env({"LLAMA_MODEL": target_path})
-    restart = await _restart_llama_service(wait_ready=True)
+    restart = await _restart_llama_service(wait_ready=True, target_model=filename)
 
     if restart["needs_service_update"]:
         message = (
