@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.6.4';
-import { renderMarkdown } from './markdown.js?v=2.6.4';
+import { cleanPdfText } from './text_cleaner.js?v=2.6.5';
+import { renderMarkdown } from './markdown.js?v=2.6.5';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -487,17 +487,23 @@ function useTargetAsSource() {
   const text = (STATE.targetText || '').trim();
   if (!text) return;
 
-  // 若指定了非自动语种，将目标语种带入源语种方向；双智能模式则保持自动识别与智能选择
+  // 若指定了非自动语种，将目标语种带入源语种方向；双智能或自动源语种保持自动检测避免语种错配
   const bothSmart = STATE.sourceLang === 'auto' && STATE.targetLang === 'smart';
   if (!bothSmart) {
     const oldSrc = STATE.sourceLang;
     const oldTgt = STATE.targetLang;
-    if (oldTgt === 'smart' || oldTgt === 'auto') {
+    if (oldSrc === 'auto') {
       STATE.sourceLang = STATE.resolvedTargetLang || 'auto';
-      STATE.targetLang = oldSrc === 'auto' ? 'smart' : oldSrc;
+      STATE.targetLang = 'smart';
+    } else if (oldTgt === 'smart' || oldTgt === 'auto') {
+      STATE.sourceLang = STATE.resolvedTargetLang || 'auto';
+      STATE.targetLang = oldSrc;
     } else {
       STATE.sourceLang = oldTgt;
-      STATE.targetLang = oldSrc === 'auto' ? (STATE.resolvedTargetLang === 'en' ? 'zh-Hans' : 'en') : oldSrc;
+      STATE.targetLang = oldSrc;
+    }
+    if (STATE.sourceLang === STATE.targetLang && STATE.sourceLang !== 'auto') {
+      STATE.targetLang = STATE.sourceLang.startsWith('zh') ? 'en' : 'zh-Hans';
     }
     if (DOM.sourceLangSelect) DOM.sourceLangSelect.value = STATE.sourceLang;
     if (DOM.targetLangSelect) DOM.targetLangSelect.value = STATE.targetLang;
@@ -578,6 +584,7 @@ async function executeStreamTranslate() {
 
   const startTime = performance.now();
   let receivedText = '';
+  let hasStreamError = false;
   let resolvedMode = STATE.mode === 'dictionary' ? 'dictionary' : 'translate';
   let resolvedTargetLang = STATE.targetLang;
   let lastNotifiedMode = '';
@@ -700,6 +707,10 @@ async function executeStreamTranslate() {
             updateModeUI(chunk.mode);
           }
 
+          if (chunk.error) {
+            hasStreamError = true;
+          }
+
           if (chunk.delta) {
             receivedText += chunk.delta;
             if (!renderFrameId) {
@@ -723,10 +734,17 @@ async function executeStreamTranslate() {
     }
 
     if (STATE.activeSessionId === sessionId) {
-      STATE.targetText = receivedText;
-      updateTargetActions();
-      DOM.translateSpeed.textContent = formatElapsedLabel(performance.now() - startTime, receivedText.length, true);
-      addHistoryItem(text, receivedText, STATE.sourceLang, resolvedTargetLang);
+      if (hasStreamError) {
+        STATE.targetText = '';
+        updateTargetActions();
+        DOM.translateSpeed.textContent = '引擎未就绪';
+        checkEngineStatus();
+      } else {
+        STATE.targetText = receivedText;
+        updateTargetActions();
+        DOM.translateSpeed.textContent = formatElapsedLabel(performance.now() - startTime, receivedText.length, true);
+        addHistoryItem(text, receivedText, STATE.sourceLang, resolvedTargetLang);
+      }
     }
   } catch (err) {
     if (err.name === 'AbortError') {

@@ -274,9 +274,11 @@ def detect_script(text: str) -> str:
         return "ja"
     if ko > 0:
         return "ko"
-    # 中英混排技术文本中单个英文词通常含 4~10 个字母，按词密度加权判断主语系
-    if cjk > 0 and cjk * 3 > latin:
-        return "zh"
+    # 中英混排技术文本中单个英文词通常含多个字母，按英文词数与字母权重综合判断主语系
+    if cjk > 0:
+        latin_words = len(re.findall(r"[A-Za-z]{2,}(?:[-_/][A-Za-z0-9]+)*", text))
+        if cjk * 3 > latin or cjk > latin_words:
+            return "zh"
     if cyrillic > latin:
         return "ru"
     if arabic > 0:
@@ -291,14 +293,17 @@ def _is_chinese_code(code: str) -> bool:
 def resolve_target_lang(text: str, source_lang: str, target_lang: str) -> str:
     """
     智能解析目标语言 (对标参考实现的智能规避「中文→中文」逻辑)：
-    - 目标为 auto：输入是中文 → 英语；输入是外语 → 简体中文
-    - 源语言为 auto 检测：检测为中文而目标也是中文 → 自动切换为英语
+    - 目标为 auto / smart：输入是中文 → 英语；输入是外语 → 简体中文
+    - 源语言为 auto / smart：检测为中文而目标也是中文 → 自动切换为英语
+    - 源与目标完全相同（如 zh-Hans → zh-Hans）：自动规避同语种互译
     """
     if target_lang in ("auto", "smart"):
         return "en" if detect_script(text) == "zh" else "zh-Hans"
     if source_lang in ("auto", "smart"):
         if detect_script(text) == "zh" and _is_chinese_code(target_lang):
             return "en"
+    if source_lang == target_lang:
+        return "en" if _is_chinese_code(target_lang) else "zh-Hans"
     return target_lang
 
 
@@ -651,47 +656,26 @@ class HunyuanEngine:
                 raw_err = (await response.aread()).decode("utf-8", errors="ignore").strip()
                 yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}
                 if response.status_code == 503:
-                    yield {"mode": resolved_mode, "delta": "⚠️ 推理模型正在加载或重载中，请稍候几秒后重试。"}
+                    yield {"mode": resolved_mode, "error": True, "delta": "⚠️ 推理模型正在加载或重载中，请稍候几秒后重试。"}
                 else:
                     yield {
                         "mode": resolved_mode,
+                        "error": True,
                         "delta": f"⚠️ llama-server 返回异常 (HTTP {response.status_code})：{raw_err[:240] or '请查看 journalctl -u hunyuan-llama'}",
                     }
                 yield {"mode": resolved_mode, "done": True}
                 return
         except httpx.ConnectError:
-            # llama-server 未启动或尚未监听端口，提供离线预览降级
-            pass
-        except Exception as exc:
             yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}
-            yield {"mode": resolved_mode, "delta": f"⚠️ 推理请求异常：{type(exc).__name__}: {exc}"}
+            yield {
+                "mode": resolved_mode,
+                "error": True,
+                "delta": "⚠️ 无法连接本地 llama-server (127.0.0.1:10800)：服务可能正在重启或启动失败，请执行 sudo systemctl status hunyuan-llama && journalctl -u hunyuan-llama -n 30 查看原因。",
+            }
             yield {"mode": resolved_mode, "done": True}
             return
-
-        # 降级处理：模拟混元流式响应 (方便无本地模型环境时的交互体验与调试)
-        yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}
-
-        if resolved_mode == "dictionary":
-            mock_res = f"## {text}\n\n"
-            if show_phonetics:
-                mock_res += "`/ˈæpl/` [英] · `/ˈæpl/` [美]\n\n"
-            mock_res += (
-                f"**词性与释义**（{get_lang_name(resolve_target_lang(text, source_lang, target_lang))}）：\n\n"
-                f"- **n.** 苹果；苹果树；珍宝\n"
-            )
-            if show_examples:
-                mock_res += (
-                    "\n**实用例句**：\n\n"
-                    "> - An apple a day keeps the doctor away.\n"
-                    ">   一天一苹果，医生远离我。\n"
-                    "> - She is the apple of her father's eye.\n"
-                    ">   她是父亲的掌上明珠。\n"
-                )
-        else:
-            mock_res = f"（混元大模型ARM离线预览）: {text} -> [{get_lang_name(resolve_target_lang(text, source_lang, target_lang))}地道翻译]"
-
-        for char in mock_res:
-            yield {"mode": resolved_mode, "delta": char}
-            await asyncio.sleep(0.015)
-
-        yield {"mode": resolved_mode, "done": True, "notice": "本地未检测到运行中的 llama-server，已呈现预览。"}
+        except Exception as exc:
+            yield {"mode": resolved_mode, "target_lang": effective_target, "delta": "", "is_start": True}
+            yield {"mode": resolved_mode, "error": True, "delta": f"⚠️ 推理请求异常：{type(exc).__name__}: {exc}"}
+            yield {"mode": resolved_mode, "done": True}
+            return
