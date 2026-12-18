@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.1.0';
-import { renderMarkdown } from './markdown.js?v=2.1.0';
+import { cleanPdfText } from './text_cleaner.js?v=2.2.0';
+import { renderMarkdown } from './markdown.js?v=2.2.0';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -270,7 +270,8 @@ function initDOMElements() {
   // 日志
   DOM.consoleLogs = document.getElementById('consoleLogs');
 
-  // 模型管理
+  // 主界面模型切换 + 模型管理
+  DOM.mainModelSelect = document.getElementById('mainModelSelect');
   DOM.modelList = document.getElementById('modelList');
   DOM.modelActionHint = document.getElementById('modelActionHint');
   DOM.modelUrlInput = document.getElementById('modelUrlInput');
@@ -894,12 +895,62 @@ function formatBytes(bytes) {
   return `${val.toFixed(idx >= 2 ? 2 : 0)} ${units[idx]}`;
 }
 
+function getModelSpeedMeta(filename) {
+  const lower = (filename || '').toLowerCase();
+  if (lower.includes('30b') || lower.includes('a3b')) {
+    return { label: '旗舰级（需16G+内存）', cls: 'quality' };
+  }
+  if (lower.includes('7b')) {
+    return { label: '效果更好 · 很慢', cls: 'quality' };
+  }
+  if (lower.includes('q8')) {
+    return { label: '效果好但慢', cls: 'quality' };
+  }
+  return { label: '日常推荐 · 速度快', cls: 'fast' };
+}
+
+function updateMainModelSelector(data) {
+  if (!DOM.mainModelSelect || !data) return;
+  const models = (data.models || []).filter(m => !m.incomplete && m.valid_gguf !== false);
+  DOM.mainModelSelect.innerHTML = '';
+
+  if (models.length === 0) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '暂无可用模型（点击右上角设置下载）';
+    DOM.mainModelSelect.appendChild(opt);
+    DOM.mainModelSelect.disabled = true;
+    return;
+  }
+
+  DOM.mainModelSelect.disabled = false;
+  let activeVal = '';
+  models.forEach(m => {
+    const meta = getModelSpeedMeta(m.filename);
+    const shortName = m.filename.replace(/\.gguf$/i, '');
+    const opt = document.createElement('option');
+    opt.value = m.filename;
+    opt.textContent = `${shortName} · ${meta.label}`;
+    const isActive = Boolean(m.is_active || (STATE.currentModel && STATE.currentModel.includes(m.filename)));
+    if (isActive || (!activeVal && m.is_selected)) {
+      activeVal = m.filename;
+    }
+    DOM.mainModelSelect.appendChild(opt);
+  });
+
+  if (activeVal) {
+    DOM.mainModelSelect.value = activeVal;
+  }
+}
+
 async function loadModelsPanel() {
-  if (!DOM.modelList) return;
+  if (!DOM.modelList && !DOM.mainModelSelect) return;
   try {
     const res = await fetch(`${API_BASE}/api/models`);
     if (!res.ok) return;
     const data = await res.json();
+
+    updateMainModelSelector(data);
 
     if (DOM.aria2StatusBadge) {
       if (data.aria2?.available) {
@@ -914,13 +965,16 @@ async function loadModelsPanel() {
     if (DOM.modelPresets && Array.isArray(data.presets)) {
       DOM.modelPresets.innerHTML = '';
       data.presets.forEach(preset => {
+        const meta = getModelSpeedMeta(preset.filename);
+        const tagText = preset.tag || meta.label;
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.45rem 0.6rem;border-radius:0.6rem;border:1px solid var(--border-subtle);font-size:0.8rem;flex-wrap:wrap;';
+        row.className = 'preset-row';
         row.innerHTML = `
           <div>
             <strong>${escapeHtml(preset.name)}</strong>
-            <span style="color:var(--text-dim);margin-left:0.35rem;">(${escapeHtml(preset.size_label)})</span>
-            <div style="color:var(--text-muted);font-size:0.75rem;">${escapeHtml(preset.desc)}</div>
+            <span style="color:var(--text-dim);margin-left:0.35rem;font-size:0.8rem;">(${escapeHtml(preset.size_label)})</span>
+            <span class="model-tag ${meta.cls}">${escapeHtml(tagText)}</span>
+            <div style="color:var(--text-muted);font-size:0.76rem;margin-top:0.15rem;">${escapeHtml(preset.desc)}</div>
           </div>
           <div style="display:flex;gap:0.35rem;">
             <button class="btn btn-sm" data-url="${escapeHtml(preset.hf_url)}">HuggingFace</button>
@@ -936,7 +990,7 @@ async function loadModelsPanel() {
       });
     }
 
-    // 渲染下载任务列表
+    // 渲染下载任务列表（位于可供下载的模型上方）
     const tasks = Object.values(data.downloads || {});
     let hasActiveTask = false;
     if (DOM.downloadTasksList) {
@@ -944,7 +998,7 @@ async function loadModelsPanel() {
       tasks.slice().reverse().forEach(t => {
         if (t.status === 'pending' || t.status === 'downloading') hasActiveTask = true;
         const card = document.createElement('div');
-        card.style.cssText = 'padding:0.55rem 0.75rem;border-radius:0.6rem;border:1px solid var(--border-subtle);font-size:0.8rem;display:flex;flex-direction:column;gap:0.3rem;';
+        card.className = 'download-card';
         const statusLabel = {
           pending: '准备中',
           downloading: '下载中',
@@ -960,14 +1014,14 @@ async function loadModelsPanel() {
         ].filter(Boolean).join(' · ');
 
         card.innerHTML = `
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;font-size:0.82rem;">
             <strong>${escapeHtml(t.filename)}</strong>
-            <span>${escapeHtml(statusLabel)} (${t.progress || 0}%)</span>
+            <span style="font-variant-numeric:tabular-nums;">${escapeHtml(statusLabel)} (${t.progress || 0}%)</span>
           </div>
-          <div style="height:6px;border-radius:999px;background:var(--border-subtle);overflow:hidden;">
-            <div style="height:100%;width:${Math.min(100, t.progress || 0)}%;background:var(--primary);transition:width 0.3s;"></div>
+          <div class="progress-track">
+            <div class="progress-fill" style="width:${Math.min(100, t.progress || 0)}%;"></div>
           </div>
-          <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text-dim);font-size:0.75rem;">
+          <div style="display:flex;justify-content:space-between;align-items:center;color:var(--text-dim);font-size:0.75rem;font-variant-numeric:tabular-nums;">
             <span>${escapeHtml(meta)}</span>
             ${(t.status === 'pending' || t.status === 'downloading') ? `<button class="btn btn-sm" data-cancel="${escapeHtml(t.id)}" style="color:#ef4444;">取消</button>` : ''}
           </div>
@@ -982,49 +1036,52 @@ async function loadModelsPanel() {
 
     // 渲染本地模型列表（支持选择与切换）
     const models = data.models || [];
-    if (models.length === 0) {
-      DOM.modelList.textContent = 'models/ 目录下暂无 .gguf 模型，可通过上方预设或部署脚本下载。';
-    } else {
-      DOM.modelList.innerHTML = '';
-      models.forEach(m => {
-        const sizeText = m.size_mb >= 1024 ? `${(m.size_mb / 1024).toFixed(2)} GB` : `${m.size_mb} MB`;
-        const isActive = Boolean(m.is_active || (STATE.currentModel && STATE.currentModel.includes(m.filename)));
-        const isSelected = Boolean(m.is_selected);
+    if (DOM.modelList) {
+      if (models.length === 0) {
+        DOM.modelList.textContent = 'models/ 目录下暂无 .gguf 模型，可通过上方预设或部署脚本下载。';
+      } else {
+        DOM.modelList.innerHTML = '';
+        models.forEach(m => {
+          const sizeText = m.size_mb >= 1024 ? `${(m.size_mb / 1024).toFixed(2)} GB` : `${m.size_mb} MB`;
+          const isActive = Boolean(m.is_active || (STATE.currentModel && STATE.currentModel.includes(m.filename)));
+          const isSelected = Boolean(m.is_selected);
+          const speedMeta = getModelSpeedMeta(m.filename);
 
-        let badgeHtml = '';
-        if (m.incomplete) {
-          badgeHtml = '<span style="color:var(--accent-amber);font-size:0.78rem;">[下载未完成]</span>';
-        } else if (m.valid_gguf === false) {
-          badgeHtml = '<span style="color:#ef4444;font-size:0.78rem;">[文件损坏]</span>';
-        } else if (isActive) {
-          badgeHtml = '<span style="color:var(--accent-teal);font-size:0.78rem;font-weight:600;">[运行中]</span>';
-        } else if (isSelected) {
-          badgeHtml = '<span style="color:var(--primary);font-size:0.78rem;">[已选默认 · 待重启]</span>';
-        }
+          let badgeHtml = `<span class="model-tag ${speedMeta.cls}">${escapeHtml(speedMeta.label)}</span>`;
+          if (m.incomplete) {
+            badgeHtml += '<span class="model-tag danger">下载未完成</span>';
+          } else if (m.valid_gguf === false) {
+            badgeHtml += '<span class="model-tag danger">文件损坏</span>';
+          } else if (isActive) {
+            badgeHtml += '<span class="model-tag fast">运行中</span>';
+          } else if (isSelected) {
+            badgeHtml += '<span class="model-tag">已选默认 · 待重启</span>';
+          }
 
-        const row = document.createElement('div');
-        row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:0.6rem;padding:0.55rem 0.7rem;border-radius:0.6rem;border:1px solid var(--border-subtle);flex-wrap:wrap;';
-        row.innerHTML = `
-          <div style="display:flex;flex-direction:column;gap:0.15rem;">
-            <div><strong>${escapeHtml(m.filename)}</strong> <span style="color:var(--text-dim);">(${sizeText})</span> ${badgeHtml}</div>
-          </div>
-          <div>
-            ${isActive
-              ? '<button class="btn btn-sm" disabled style="opacity:0.6;">当前使用</button>'
-              : `<button class="btn btn-sm btn-primary" data-select="${escapeHtml(m.filename)}" ${m.incomplete || m.valid_gguf === false ? 'disabled' : ''}>切换使用</button>`
-            }
-          </div>
-        `;
-        const selBtn = row.querySelector('button[data-select]');
-        if (selBtn) {
-          selBtn.addEventListener('click', () => selectModel(m.filename, selBtn));
-        }
-        DOM.modelList.appendChild(row);
-      });
+          const row = document.createElement('div');
+          row.className = 'model-row';
+          row.innerHTML = `
+            <div style="display:flex;flex-direction:column;gap:0.15rem;">
+              <div><strong>${escapeHtml(m.filename)}</strong> <span style="color:var(--text-dim);">(${sizeText})</span> ${badgeHtml}</div>
+            </div>
+            <div>
+              ${isActive
+                ? '<button class="btn btn-sm" disabled style="opacity:0.6;">当前使用</button>'
+                : `<button class="btn btn-sm btn-primary" data-select="${escapeHtml(m.filename)}" ${m.incomplete || m.valid_gguf === false ? 'disabled' : ''}>切换使用</button>`
+              }
+            </div>
+          `;
+          const selBtn = row.querySelector('button[data-select]');
+          if (selBtn) {
+            selBtn.addEventListener('click', () => selectModel(m.filename, selBtn));
+          }
+          DOM.modelList.appendChild(row);
+        });
+      }
     }
 
     if (DOM.modelActionHint && data.service_supports_dynamic_env === false) {
-      DOM.modelActionHint.textContent = '⚠️ 检测到旧版 systemd 服务模板，切换后请运行 ./scripts/deploy_debian_arm.sh --upgrade-llama';
+      DOM.modelActionHint.textContent = '⚠️ 检测到旧版 systemd 服务模板，切换后请更新部署脚本';
       DOM.modelActionHint.style.color = 'var(--accent-amber)';
     }
 
@@ -1044,6 +1101,13 @@ async function selectModel(filename, btn) {
   if (btn) {
     btn.disabled = true;
     btn.textContent = '切换中...';
+  }
+  if (DOM.mainModelSelect) {
+    DOM.mainModelSelect.disabled = true;
+  }
+  if (DOM.engineStatusDot && DOM.engineStatusText) {
+    DOM.engineStatusDot.className = 'status-dot yellow';
+    DOM.engineStatusText.textContent = `正在切换至 ${filename}...`;
   }
   if (DOM.modelActionHint) {
     DOM.modelActionHint.textContent = `正在保存并切换至 ${filename}（重启 llama-server）...`;
@@ -1073,9 +1137,15 @@ async function selectModel(filename, btn) {
       DOM.modelActionHint.style.color = '#ef4444';
     }
     appendConsoleLog(`[Model Error] ${e.message}`);
+    await checkEngineStatus();
+    await loadModelsPanel();
     if (btn) {
       btn.disabled = false;
       btn.textContent = '切换使用';
+    }
+  } finally {
+    if (DOM.mainModelSelect) {
+      DOM.mainModelSelect.disabled = false;
     }
   }
 }
@@ -1197,7 +1267,7 @@ export function initApp() {
   renderHistory();
   loadServerSettings();
   fetchHardwareInfo();
-  checkEngineStatus();
+  checkEngineStatus().then(() => loadModelsPanel());
   setInterval(checkEngineStatus, 10000);
 
   // 输入监听与防抖
@@ -1345,6 +1415,15 @@ export function initApp() {
       DOM.settingsModal.classList.remove('active');
     }
   });
+
+  if (DOM.mainModelSelect) {
+    DOM.mainModelSelect.addEventListener('change', (e) => {
+      const targetFile = e.target.value;
+      if (targetFile) {
+        selectModel(targetFile);
+      }
+    });
+  }
 
   if (DOM.startDownloadBtn) {
     DOM.startDownloadBtn.addEventListener('click', startModelDownload);

@@ -469,7 +469,7 @@ curl -N -X POST http://your-domain.com/api/translate \
 
 - 引擎运行参数保存在 `backend/llama_env.conf`（`LLAMA_THREADS`、`LLAMA_CTX`、`LLAMA_MODEL`），在 Web 界面「设置 → 基础与硬件 / 模型管理」中修改并应用后立即写入文件并重启 `hunyuan-llama.service`，服务重启或代码升级均会保留。
 - 界面偏好与采样优化（语种、模式、翻译风格、自定义 `temperature/top_p/top_k/repeat_penalty/max_tokens`）同步持久化在 `backend/settings.json`，跨浏览器及重启后自动恢复。
-- 经验值：4 核取 3、8 核取 6；线程数接近核心数时吞吐最佳，但会挤压其他服务。
+- 经验值：Oracle ARM64 2 核心 12 GB 实例推荐取满 **2 线程** 与 `-c 8192`（Neoverse-N1 无超线程，2 核心即 2 硬件线程，设为 1 会闲置一半算力）；4 核取 3、8 核取 6。
 
 ### 上下文长度
 
@@ -489,7 +489,7 @@ curl -N -X POST http://your-domain.com/api/translate \
 ## 前端开发约定
 
 - **无构建步骤**：所有文件平铺在 `frontend/`，改完直接上传即可，无需 webpack/vite
-- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.1.0`），
+- **版本号人工维护**：`index.html` 与 `app.js` 中的 `?v=` 必须手动递增（当前 `2.2.0`），
   否则浏览器会命中 30 天强缓存导致改动不生效；`app.js` 里 `import ... ?v=` 也要同步改
 - **模块加载**：`index.html` 用 `<script type="module">`，故必须通过 HTTP 访问，`file://` 直接打开会被 CORS 拦截
 - **本地联调**：`cd backend && SERVE_FRONTEND=1 python app.py`，浏览器访问 `http://127.0.0.1:10801`，
@@ -547,10 +547,27 @@ Nginx 的 `location /api/` 必须保留 `proxy_buffering off;`，否则 SSE 会�
 
 ### 升级代码、依赖、aria2 与 llama.cpp
 
+**方式一：Git 仓库部署**
+
 ```bash
 cd /var/www/hunyuan-mt-oracle-arm
-git pull                                        # 拉取最新前后端与脚本
-./scripts/deploy_debian_arm.sh --upgrade-llama  # 升级依赖/aria2 并重新编译最新 llama-server
+git pull                                                              # 拉取最新前后端与脚本
+./scripts/deploy_debian_arm.sh --upgrade-llama --no-download-model    # 升级依赖/aria2 并重新编译最新 llama-server
+```
+
+**方式二：压缩包 / 非 Git 目录部署**
+
+```bash
+cd /var/www/hunyuan-mt-oracle-arm
+curl -L https://github.com/Marukon/hunyuan-mt-oracle-arm/archive/refs/heads/main.tar.gz -o /tmp/hunyuan-main.tar.gz
+mkdir -p /tmp/hunyuan-extract
+tar -xzf /tmp/hunyuan-main.tar.gz -C /tmp/hunyuan-extract --strip-components=1
+cp -a /tmp/hunyuan-extract/backend/*.py /tmp/hunyuan-extract/backend/requirements.txt backend/
+cp -a /tmp/hunyuan-extract/frontend/. frontend/
+cp -a /tmp/hunyuan-extract/scripts/. scripts/
+cp -a /tmp/hunyuan-extract/README.md /tmp/hunyuan-extract/.gitignore .
+chmod +x scripts/deploy_debian_arm.sh
+./scripts/deploy_debian_arm.sh --upgrade-llama --no-download-model
 ```
 
 ### 完全卸载

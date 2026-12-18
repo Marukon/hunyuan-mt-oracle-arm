@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=2.1.0">
-  <link rel="stylesheet" href="style.css?v=2.1.0">
+  <link rel="icon" href="favicon.ico?v=2.2.0">
+  <link rel="stylesheet" href="style.css?v=2.2.0">
 </head>
 <body>
 
@@ -13,7 +13,7 @@
   <header class="app-header">
     <div class="brand-area">
       <div class="brand-logo">
-        <img src="favicon.ico?v=2.1.0" alt="Hunyuan MT Translator" width="28" height="28">
+        <img src="favicon.ico?v=2.2.0" alt="Hunyuan MT Translator" width="28" height="28">
       </div>
       <div>
         <div style="display:flex;align-items:center;gap:0.5rem;">
@@ -28,6 +28,12 @@
     </div>
 
     <div class="header-actions">
+      <div class="model-switcher" title="切换本地推理模型">
+        <span class="model-switcher-label">模型</span>
+        <select class="select-styled model-switcher-select" id="mainModelSelect" aria-label="选择推理模型">
+          <option value="">正在读取模型列表...</option>
+        </select>
+      </div>
       <button class="btn btn-sm" id="historyToggleBtn" title="查看翻译历史">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <span>历史</span>
@@ -350,8 +356,8 @@
               <button class="btn btn-primary" id="startDownloadBtn">开始下载</button>
             </div>
             <small style="color:var(--text-dim);">支持 HuggingFace / ModelScope 等 GGUF 直链，后端自动调用 aria2c 16 线程下载。</small>
-            <div id="modelPresets" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
             <div id="downloadTasksList" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
+            <div id="modelPresets" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
           </div>
 
           <div class="setting-card">
@@ -369,6 +375,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.1.0"></script>
+  <script type="module" src="app.js?v=2.2.0"></script>
 </body>
 </html>

@@ -262,14 +262,16 @@ fi
 echo -e "${BLUE}==> [4/7] 初始化/更新推理环境配置 (llama_env.conf)...${NC}"
 LLAMA_ENV_FILE="$APP_ROOT/backend/llama_env.conf"
 TOTAL_CORES=$(nproc)
-if [ "$TOTAL_CORES" -le 4 ]; then
-    REC_THREADS=$(( TOTAL_CORES > 1 ? TOTAL_CORES - 1 : 1 ))
+if [ "$TOTAL_CORES" -le 2 ]; then
+    REC_THREADS=$TOTAL_CORES
+elif [ "$TOTAL_CORES" -le 4 ]; then
+    REC_THREADS=$(( TOTAL_CORES - 1 ))
 else
     REC_THREADS=$(( TOTAL_CORES - 2 ))
 fi
 
 TOTAL_MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || echo 4096)
-if [ "$TOTAL_MEM_MB" -ge 14000 ]; then
+if [ "$TOTAL_MEM_MB" -ge 7500 ]; then
     REC_CTX=8192
 elif [ "$TOTAL_MEM_MB" -ge 3500 ]; then
     REC_CTX=4096
