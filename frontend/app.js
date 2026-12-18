@@ -2,8 +2,8 @@
  * 混元翻译 Web 网页主程序驱动控制器 (app.js)
  * 具备抢占式防抖调度、SSE 流式打字机渲染、PDF 深度清洗、Debian 13 ARM 硬件状态交互
  */
-import { cleanPdfText } from './text_cleaner.js?v=2.6.0';
-import { renderMarkdown } from './markdown.js?v=2.6.0';
+import { cleanPdfText } from './text_cleaner.js?v=2.6.1';
+import { renderMarkdown } from './markdown.js?v=2.6.1';
 
 // Hy-MT3 全量 102 语种清单 (分组展示，常用语种置顶)
 const HYMT3_LANGUAGE_GROUPS = [
@@ -157,7 +157,7 @@ function populateLanguageSelects() {
   const targetFrag = document.createDocumentFragment();
   const smartOpt = document.createElement('option');
   smartOpt.value = 'smart';
-  smartOpt.textContent = '✨ 智能选择（中→英 / 外→中）';
+  smartOpt.textContent = '✨ 智能选择';
   targetFrag.appendChild(smartOpt);
   targetFrag.appendChild(groupsFrag);
 
@@ -469,9 +469,10 @@ function updateModeUI(resolvedMode) {
   if (currentMode === 'dictionary' || (currentMode === 'auto' && isDictionaryCandidate(STATE.sourceText))) {
     DOM.targetTitle.textContent = '词典解析';
     DOM.targetTitle.style.color = 'var(--accent-teal)';
+    DOM.targetTitle.style.display = 'inline';
   } else {
-    DOM.targetTitle.textContent = '译文';
-    DOM.targetTitle.style.color = 'inherit';
+    DOM.targetTitle.textContent = '';
+    DOM.targetTitle.style.display = 'none';
   }
 }
 
