@@ -949,9 +949,12 @@ input.select-styled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *:not(.spin-slow),
+  *:not(.spin-slow)::before,
+  *:not(.spin-slow)::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
 
@@ -969,11 +972,12 @@ input.select-styled {
   white-space: pre-wrap;
 }
 
-/* 极慢速圆环加载指示（带淡底轨与圆角弧线，3.2s 平稳转动） */
+/* 极慢速圆环加载指示（带淡底轨与圆角弧线，3.2s 平稳转动，不受系统减弱动效 0.01ms 频闪影响） */
 .spin-slow {
   color: var(--primary);
   opacity: 0.8;
   vertical-align: middle;
+  transform-origin: center;
   animation: slowCircleRotate 3.2s linear infinite;
 }
 
