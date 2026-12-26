@@ -3,27 +3,58 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
   <title>Hunyuan MT Translator · ARM64 本地翻译服务</title>
-  <link rel="icon" href="favicon.ico?v=2.6.7">
-  <link rel="stylesheet" href="style.css?v=2.6.7">
+  <link rel="icon" href="favicon.ico?v=2.7.0">
+  <link rel="stylesheet" href="style.css?v=2.7.0">
 </head>
 <body>
 
   <!-- 顶部导航栏 -->
   <header class="app-header">
-    <div class="brand-area">
-      <div class="brand-logo">
-        <img src="favicon.ico?v=2.6.7" alt="Hunyuan MT Translator" width="38" height="38">
+    <div class="header-left">
+      <div class="brand-area">
+        <div class="brand-logo">
+          <img src="favicon.ico?v=2.7.0" alt="Hunyuan MT Translator" width="38" height="38">
+        </div>
+        <div>
+          <div class="brand-heading-row">
+            <h1 class="brand-title">Hunyuan MT</h1>
+            <span class="brand-badge">ARM64 · Hy-MT3</span>
+          </div>
+          <div class="status-badge">
+            <span class="status-dot" id="engineStatusDot" aria-hidden="true"></span>
+            <span id="engineStatusText">正在探测混元引擎...</span>
+          </div>
+        </div>
       </div>
-      <div>
-        <div style="display:flex;align-items:center;gap:0.5rem;">
-          <span class="brand-title">Hunyuan MT</span>
-          <span class="brand-badge">ARM64 · Hy-MT3</span>
-        </div>
-        <div class="status-badge" style="margin-top:2px;">
-          <span class="status-dot" id="engineStatusDot"></span>
-          <span id="engineStatusText">正在探测混元引擎...</span>
-        </div>
+
+      <!-- 顶栏多标签切换：翻译 / 语法和润色 -->
+      <div class="workspace-tablist" id="workspaceTablist" role="tablist" aria-label="功能标签页">
+        <button
+          id="tab-translate"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          tabindex="0"
+          class="workspace-tab is-active is-translate"
+          data-workspace-tab="translate"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+          <span>翻译</span>
+        </button>
+        <button
+          id="tab-grammar"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          tabindex="-1"
+          class="workspace-tab is-grammar"
+          data-workspace-tab="grammar"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
+          <span>语法和润色</span>
+        </button>
       </div>
     </div>
 
@@ -34,35 +65,43 @@
           <option value="">正在读取模型列表...</option>
         </select>
       </div>
-      <button class="btn btn-sm" id="historyToggleBtn" title="查看翻译历史" aria-label="查看翻译历史">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <button type="button" class="btn btn-sm" id="historyToggleBtn" title="查看翻译历史" aria-label="查看翻译历史">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <span>历史</span>
         <span id="historyCountBadge" class="history-count-badge" style="display:none;">0</span>
       </button>
-      <button class="btn btn-sm btn-icon" id="themeToggleBtn" title="切换深浅主题" aria-label="切换深浅主题">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      <button type="button" class="btn btn-sm btn-icon" id="themeToggleBtn" title="切换深浅主题" aria-label="切换深浅主题">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
-      <button class="btn btn-sm btn-icon" id="settingsToggleBtn" title="设置与硬件监控" aria-label="打开设置与系统状态">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <button type="button" class="btn btn-sm btn-icon" id="settingsToggleBtn" title="设置与硬件监控" aria-label="打开设置与系统状态">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
     </div>
   </header>
 
-  <!-- 主翻译工作台 -->
+  <!-- 主翻译与语法润色工作台 -->
   <main class="main-container">
-    <div class="translation-workspace no-swap" id="translationWorkspace">
+    <div
+      class="translation-workspace no-swap"
+      id="translationWorkspace"
+      role="tabpanel"
+      aria-labelledby="tab-translate"
+    >
       
-      <!-- 原文输入卡片 (左卡片) -->
-      <section class="card-box f-ring">
-        <div class="card-toolbar-top">
+      <!-- 原文输入卡片 (左卡片 · 靛蓝编辑区) -->
+      <section class="card-box card-source f-ring" aria-label="输入语言">
+        <div class="card-toolbar-top card-toolbar-source">
           <div class="toolbar-left">
-            <select class="select-styled" id="sourceLangSelect" aria-label="源语言">
-              <option value="auto">自动检测语言</option>
-              <option value="en">English (英语)</option>
-              <option value="zh-Hans">简体中文</option>
-            </select>
+            <div class="lang-select-wrap lang-select-source">
+              <span class="lang-role-tag lang-role-source" aria-hidden="true">输入</span>
+              <select class="select-styled select-source" id="sourceLangSelect" aria-label="输入语言">
+                <option value="auto">自动检测语言</option>
+                <option value="en">English (英语)</option>
+                <option value="zh-Hans">简体中文</option>
+              </select>
+            </div>
 
-            <!-- 模式切换下拉框 (三模合一) -->
+            <!-- 模式切换下拉框 (仅翻译标签页展示：自动 / 词典 / 翻译) -->
             <select class="select-styled mode-select" id="modeSelect" title="切换工作模式" aria-label="工作模式">
               <option value="auto">自动模式（智能感知）</option>
               <option value="dictionary">词典模式（深度解析）</option>
@@ -76,60 +115,92 @@
         </div>
 
         <!-- 文本输入框 -->
+        <label for="sourceTextarea" class="visually-hidden">输入待翻译或待检查语法的文本</label>
         <textarea 
           class="input-textarea" 
           id="sourceTextarea" 
-          aria-label="输入待翻译文本"
-          placeholder="输入或粘贴文本 / 单词（支持文献与 PDF 复制排版自动清洗，停顿 500ms 自动流式翻译）"
+          placeholder="输入或粘贴文本 / 英文单词（支持文献与 PDF 复制排版自动清洗，停顿自动流式翻译）"
         ></textarea>
 
         <!-- 卡片底部工具栏 -->
         <div class="card-toolbar-bottom">
           <div class="toolbar-left">
-            <button class="btn btn-sm btn-ghost btn-amber-text" id="cleanBtn" style="display:none;" title="深度清洗连字符与异常换行">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
+            <button type="button" class="btn btn-sm btn-ghost btn-amber-text" id="cleanBtn" style="display:none;" title="深度清洗连字符与异常换行">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
               <span>清洗换行</span>
             </button>
-            <button class="btn btn-sm btn-ghost btn-danger-text" id="clearBtn" style="display:none;" title="清空内容">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+            <button type="button" class="btn btn-sm btn-ghost btn-danger-text" id="clearBtn" style="display:none;" title="清空内容">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
               <span>清空</span>
             </button>
-            <button class="btn btn-sm" id="pasteBtn" title="粘贴剪贴板内容">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+            <button type="button" class="btn btn-sm" id="pasteBtn" title="粘贴剪贴板内容">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
               <span>粘贴</span>
             </button>
           </div>
 
           <div class="toolbar-right">
-            <button class="btn btn-sm btn-icon" id="speakSourceBtn" title="语音朗读原文" aria-label="语音朗读原文">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <button type="button" class="btn btn-sm btn-icon" id="speakSourceBtn" title="语音朗读原文" aria-label="语音朗读原文">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             </button>
-            <button class="btn btn-sm" id="copySourceBtn" title="复制原文">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <button type="button" class="btn btn-sm" id="copySourceBtn" title="复制原文">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
               <span>复制</span>
             </button>
           </div>
         </div>
       </section>
 
-      <!-- 居中互换按钮（两侧同为自动/智能选择时自动隐藏） -->
-      <button class="swap-center-btn is-hidden" id="swapCenterBtn" title="对调语言与内容" aria-label="对调源语言与目标语言">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <!-- 居中互换按钮（两侧同为自动/智能选择或处于语法和润色标签页时自动隐藏） -->
+      <button type="button" class="swap-center-btn is-hidden" id="swapCenterBtn" title="对调语言与内容" aria-label="对调源语言与目标语言">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4"/>
         </svg>
       </button>
 
-      <!-- 译文展示卡片 (右卡片) -->
-      <section class="card-box f-ring">
-        <div class="card-toolbar-top">
+      <!-- 译文与语法润色展示卡片 (右卡片 · 青翠阅览区) -->
+      <section class="card-box card-target f-ring" id="targetCardSection" aria-label="目标语言">
+        <div class="card-toolbar-top card-toolbar-target">
           <div class="toolbar-left">
-            <select class="select-styled" id="targetLangSelect" aria-label="目标语言">
-              <option value="smart">✨ 智能选择</option>
-              <option value="zh-Hans">简体中文</option>
-              <option value="en">English (英语)</option>
-            </select>
+            <!-- 翻译标签页：目标语言下拉框 -->
+            <div class="lang-select-wrap lang-select-target" id="targetLangWrap">
+              <span class="lang-role-tag lang-role-target" aria-hidden="true">目标</span>
+              <select class="select-styled select-target" id="targetLangSelect" aria-label="目标语言">
+                <option value="smart">✨ 智能选择</option>
+                <option value="zh-Hans">简体中文</option>
+                <option value="en">English (英语)</option>
+              </select>
+            </div>
 
-            <span id="targetTitle" style="display:none;font-weight:600;font-size:0.9rem;"></span>
+            <!-- 语法和润色标签页：独立滑动拨片开关组（语法纠错 / 地道润色） -->
+            <div class="grammar-switch-group" id="grammarSwitchGroup" role="group" aria-label="语法检查维度" hidden>
+              <button
+                type="button"
+                role="switch"
+                id="switchGrammarErrors"
+                class="grammar-switch grammar-switch-err is-on"
+                aria-checked="true"
+                title="检查拼写、时态、主谓一致、冠词与固定搭配错误（可与地道润色同时开启或单开）"
+              >
+                <span class="switch-label">语法纠错</span>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-state" id="switchGrammarErrorsState">开</span>
+              </button>
+              <button
+                type="button"
+                role="switch"
+                id="switchGrammarIdiomatic"
+                class="grammar-switch grammar-switch-idiom is-on"
+                aria-checked="true"
+                title="识别中式直译与生硬表达，提供更自然地道的替代表达（可与语法纠错同时开启或单开）"
+              >
+                <span class="switch-label">地道润色</span>
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span class="switch-state" id="switchGrammarIdiomaticState">开</span>
+              </button>
+            </div>
+
+            <span id="targetTitle" class="result-mode-badge" style="display:none;"></span>
             <svg class="spin-slow" id="loadingSpinner" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true" style="display:none;"><circle cx="12" cy="12" r="9" stroke-width="2" opacity="0.18"/><path d="M12 3a9 9 0 0 1 9 9" stroke-width="2" stroke-linecap="round"/></svg>
           </div>
 
@@ -141,20 +212,27 @@
         <!-- 译文输出区域 (支持流式打字与词典结构化渲染) -->
         <div class="output-area" id="targetOutput" data-placeholder="等待输入或翻译结果..."></div>
 
+        <!-- 语法纠错与地道润色结构化输出区域 (纯本地浏览器离线运行) -->
+        <div class="grammar-output-area" id="grammarOutput" hidden></div>
+
         <!-- 卡片底部工具栏 -->
         <div class="card-toolbar-bottom">
           <div class="toolbar-left">
-            <button class="btn btn-sm" id="useTargetAsSourceBtn" title="将当前译文填回左侧作为原文继续翻译" style="display:none;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+            <button type="button" class="btn btn-sm" id="useTargetAsSourceBtn" title="将当前译文填回左侧作为原文继续翻译" style="display:none;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
               <span>设为原文</span>
+            </button>
+            <button type="button" class="btn btn-sm polish-shortcut-btn" id="sendToGrammarBtn" title="将当前译文平移到「语法和润色」标签页进行纠错与润色" style="display:none;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z"/></svg>
+              <span>送去语法润色</span>
             </button>
           </div>
           <div class="toolbar-right">
-            <button class="btn btn-sm btn-icon" id="speakTargetBtn" title="语音朗读译文" aria-label="语音朗读译文">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+            <button type="button" class="btn btn-sm btn-icon" id="speakTargetBtn" title="语音朗读结果" aria-label="语音朗读结果">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             </button>
-            <button class="btn btn-sm" id="copyTargetBtn" title="复制译文">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <button type="button" class="btn btn-sm" id="copyTargetBtn" title="复制结果">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
               <span>复制</span>
             </button>
           </div>
@@ -316,9 +394,10 @@
               <span>工作模式速查指引</span>
             </div>
             <div style="font-size:0.83rem;line-height:1.65;color:var(--text-muted);">
-              • <strong>自动模式</strong>：智能识别单字/短语，自动激活词典解析；长句/整段自动执行高精翻译。<br>
+              • <strong>自动模式</strong>：仅对英文输入生效，智能识别英文单词/短语并自动激活词典解析；中文或长句段落直接进入高精翻译。<br>
               • <strong>词典模式</strong>：强制所有输入均按词典结构解析（音标、词性、细分义项）。<br>
               • <strong>翻译模式</strong>：强制执行纯粹直译，输入单个词亦绝不追加任何多余说明。<br>
+              • <strong>语法和润色</strong>：在顶栏切换「语法和润色」标签页即可纯浏览器本地离线纠错与润色，并自动保留当前输入文本。<br>
               • <strong>翻译风格</strong>：选「学术论文」后，译文自动切换为术语统一、客观书面的学术语域，并保留引用/公式/图表编号（仅翻译模式生效）。
             </div>
           </div>
@@ -430,6 +509,6 @@
     </div>
   </div>
 
-  <script type="module" src="app.js?v=2.6.7"></script>
+  <script type="module" src="app.js?v=2.7.0"></script>
 </body>
 </html>

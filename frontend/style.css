@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: light;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --bg-gradient: radial-gradient(circle at 12% 0%, #f8fafc 0%, #eef2f7 48%, #e2e8f0 100%);
   --card-bg: #ffffff;
   --card-border: rgba(203, 213, 225, 0.9);
@@ -24,6 +25,70 @@
   --btn-bg: #ffffff;
   --btn-hover: #f1f5f9;
   --modal-overlay: rgba(15, 23, 42, 0.42);
+  --focus-ring-color: #1d4ed8;
+  --scrollbar-thumb: #94a3b8;
+  --scrollbar-thumb-hover: #64748b;
+  --scrollbar-track: transparent;
+
+  /* Semantic tokens: Source (输入 / 原文) - crisp slate-blue editorial ink */
+  --source-accent: #1d4ed8;
+  --source-accent-text: #1e40af;
+  --source-accent-soft: color-mix(in oklab, var(--source-accent) 10%, transparent);
+  --source-accent-hover: color-mix(in oklab, var(--source-accent) 16%, transparent);
+  --source-accent-border: color-mix(in oklab, var(--source-accent) 30%, transparent);
+  --surface-source: #ffffff;
+  --surface-source-header: color-mix(in oklab, var(--source-accent) 5%, #ffffff);
+  --border-source: rgba(29, 78, 216, 0.22);
+  --border-source-focus: color-mix(in oklab, var(--source-accent) 55%, transparent);
+  --shadow-source: 0 14px 36px -14px rgba(29, 78, 216, 0.11), 0 2px 6px -1px rgba(15, 23, 42, 0.05);
+  --shadow-source-focus: 0 16px 38px -12px rgba(29, 78, 216, 0.18), 0 0 0 3px color-mix(in oklab, var(--source-accent) 15%, transparent);
+
+  /* Semantic tokens: Target (目标 / 译文) - calm emerald-teal reading surface */
+  --target-accent: #0f766e;
+  --target-accent-text: #115e59;
+  --target-accent-soft: color-mix(in oklab, var(--target-accent) 10%, transparent);
+  --target-accent-hover: color-mix(in oklab, var(--target-accent) 16%, transparent);
+  --target-accent-border: color-mix(in oklab, var(--target-accent) 32%, transparent);
+  --surface-target: #f6fbfa;
+  --surface-target-header: color-mix(in oklab, var(--target-accent) 7%, #f6fbfa);
+  --border-target: color-mix(in oklab, var(--target-accent) 26%, rgba(15, 23, 42, 0.12));
+  --shadow-target: 0 12px 32px -14px rgba(15, 118, 110, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+
+  /* Semantic tokens: Grammar correction & Idiomatic polish */
+  --grammar-err-accent: #b91c1c;
+  --grammar-err-soft: color-mix(in oklab, var(--grammar-err-accent) 11%, transparent);
+  --grammar-err-border: color-mix(in oklab, var(--grammar-err-accent) 30%, transparent);
+
+  --grammar-fix-accent: #15803d;
+  --grammar-fix-soft: color-mix(in oklab, var(--grammar-fix-accent) 12%, transparent);
+  --grammar-fix-border: color-mix(in oklab, var(--grammar-fix-accent) 30%, transparent);
+
+  --idiom-accent: #b45309;
+  --idiom-soft: color-mix(in oklab, var(--idiom-accent) 12%, transparent);
+  --idiom-border: color-mix(in oklab, var(--idiom-accent) 32%, transparent);
+
+  /* Semantic tokens: Sticky-note grammar explanation popover */
+  --sticky-ink: #3f341b;
+  --sticky-bg-start: #fffef2;
+  --sticky-bg-mid: #fef7ce;
+  --sticky-bg-end: #fdeea8;
+  --sticky-line: rgba(161, 130, 56, 0.08);
+  --sticky-border: rgba(202, 162, 64, 0.48);
+  --sticky-shadow:
+    0 18px 34px -12px rgba(71, 52, 10, 0.28),
+    0 6px 14px -6px rgba(71, 52, 10, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --sticky-fold-1: rgba(217, 178, 76, 0.36);
+  --sticky-fold-2: rgba(217, 178, 76, 0.14);
+  --sticky-band-grammar: #f9d7d1;
+  --sticky-band-idiomatic: #fce3a6;
+  --sticky-diff-bg: rgba(255, 255, 255, 0.64);
+  --sticky-diff-border: rgba(180, 138, 42, 0.35);
+  --sticky-btn-bg: rgba(255, 255, 255, 0.5);
+  --sticky-btn-hover: rgba(255, 255, 255, 0.86);
+  --sticky-btn-border: rgba(161, 130, 56, 0.3);
+  --sticky-divider: rgba(161, 130, 56, 0.28);
+  --sticky-close-hover: rgba(120, 88, 20, 0.12);
 }
 
 [data-theme="dark"] {
@@ -50,41 +115,140 @@
   --btn-bg: #1e293b;
   --btn-hover: #293548;
   --modal-overlay: rgba(2, 6, 23, 0.72);
+  --focus-ring-color: #60a5fa;
+  --scrollbar-thumb: #475569;
+  --scrollbar-thumb-hover: #64748b;
+
+  --source-accent: #60a5fa;
+  --source-accent-text: #93c5fd;
+  --source-accent-soft: color-mix(in oklab, var(--source-accent) 16%, transparent);
+  --source-accent-hover: color-mix(in oklab, var(--source-accent) 24%, transparent);
+  --source-accent-border: color-mix(in oklab, var(--source-accent) 36%, transparent);
+  --surface-source: #162032;
+  --surface-source-header: color-mix(in oklab, var(--source-accent) 8%, #192438);
+  --border-source: rgba(96, 165, 250, 0.24);
+  --border-source-focus: color-mix(in oklab, var(--source-accent) 56%, transparent);
+  --shadow-source: 0 18px 42px -14px rgba(0, 0, 0, 0.48), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --shadow-source-focus: 0 18px 44px -14px rgba(0, 0, 0, 0.54), 0 0 0 3px color-mix(in oklab, var(--source-accent) 22%, transparent);
+
+  --target-accent: #2dd4bf;
+  --target-accent-text: #5eead4;
+  --target-accent-soft: color-mix(in oklab, var(--target-accent) 15%, transparent);
+  --target-accent-hover: color-mix(in oklab, var(--target-accent) 23%, transparent);
+  --target-accent-border: color-mix(in oklab, var(--target-accent) 36%, transparent);
+  --surface-target: #132229;
+  --surface-target-header: color-mix(in oklab, var(--target-accent) 9%, #162830);
+  --border-target: color-mix(in oklab, var(--target-accent) 26%, rgba(255, 255, 255, 0.10));
+  --shadow-target: 0 16px 38px -14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(45, 212, 191, 0.09);
+
+  --grammar-err-accent: #f87171;
+  --grammar-err-soft: color-mix(in oklab, var(--grammar-err-accent) 16%, transparent);
+  --grammar-err-border: color-mix(in oklab, var(--grammar-err-accent) 36%, transparent);
+
+  --grammar-fix-accent: #4ade80;
+  --grammar-fix-soft: color-mix(in oklab, var(--grammar-fix-accent) 15%, transparent);
+  --grammar-fix-border: color-mix(in oklab, var(--grammar-fix-accent) 34%, transparent);
+
+  --idiom-accent: #fbbf24;
+  --idiom-soft: color-mix(in oklab, var(--idiom-accent) 15%, transparent);
+  --idiom-border: color-mix(in oklab, var(--idiom-accent) 34%, transparent);
+
+  /* Dark stationery sticky-note palette */
+  --sticky-ink: #f5ebd1;
+  --sticky-bg-start: #352e20;
+  --sticky-bg-mid: #2c2519;
+  --sticky-bg-end: #241e13;
+  --sticky-line: rgba(251, 191, 36, 0.07);
+  --sticky-border: rgba(251, 191, 36, 0.34);
+  --sticky-shadow:
+    0 20px 40px -12px rgba(0, 0, 0, 0.68),
+    0 8px 18px -6px rgba(0, 0, 0, 0.46),
+    inset 0 1px 0 rgba(255, 241, 194, 0.12);
+  --sticky-fold-1: rgba(251, 191, 36, 0.26);
+  --sticky-fold-2: rgba(251, 191, 36, 0.08);
+  --sticky-band-grammar: #54312d;
+  --sticky-band-idiomatic: #52401f;
+  --sticky-diff-bg: rgba(14, 12, 8, 0.48);
+  --sticky-diff-border: rgba(251, 191, 36, 0.28);
+  --sticky-btn-bg: rgba(255, 255, 255, 0.07);
+  --sticky-btn-hover: rgba(255, 255, 255, 0.16);
+  --sticky-btn-border: rgba(251, 191, 36, 0.26);
+  --sticky-divider: rgba(251, 191, 36, 0.22);
+  --sticky-close-hover: rgba(255, 255, 255, 0.14);
 }
 
-* {
+*, *::before, *::after {
   box-sizing: border-box;
+}
+
+body, h1, h2, h3, h4, p, ul, ol {
   margin: 0;
-  padding: 0;
-  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
   background: var(--bg-gradient);
   color: var(--text-main);
-  min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
+  accent-color: var(--source-accent);
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  body {
+    scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
+  ::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
 }
 
 button:focus-visible,
 select:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--primary);
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--focus-ring-color);
   outline-offset: 2px;
 }
 
-/* 卡片容器 (毛玻璃观感改为高不透明度实底，避免大面积 backdrop-filter 导致滚动掉帧) */
+/* 卡片容器 */
 .f-ring {
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   box-shadow: var(--card-shadow);
   border-radius: 1.25rem;
+  corner-shape: squircle;
 }
 
 /* 顶部导航条 */
@@ -99,10 +263,24 @@ textarea:focus-visible {
   flex-wrap: wrap;
 }
 
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.95rem;
+  flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
 .brand-area {
   display: flex;
   align-items: center;
   gap: 0.75rem;
+}
+
+.brand-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .brand-logo {
@@ -133,6 +311,85 @@ textarea:focus-visible {
   color: var(--primary);
   font-weight: 600;
   line-height: 1.3;
+}
+
+/* 顶栏多标签切换：翻译 / 语法和润色 */
+.workspace-tablist {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.22rem;
+  border-radius: 0.85rem;
+  corner-shape: squircle;
+  background-color: color-mix(in oklab, var(--card-bg) 82%, var(--surface-inset));
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-xs);
+  overflow-x: auto;
+  max-inline-size: 100%;
+  scrollbar-width: none;
+}
+
+.workspace-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  flex: none;
+  min-block-size: 34px;
+  padding-inline: 0.85rem;
+  padding-block: 0.32rem;
+  border-radius: 0.62rem;
+  corner-shape: squircle;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.workspace-tab:hover:not([aria-selected="true"]) {
+  color: var(--text-main);
+  background-color: color-mix(in oklab, currentColor 6%, transparent);
+}
+
+.workspace-tab[aria-selected="true"] {
+  box-shadow: 0 2px 8px -3px rgba(15, 23, 42, 0.16);
+}
+
+.workspace-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.65rem;
+  inset-block-end: 0;
+  border-block-end: 2.5px solid currentColor;
+  border-radius: 9999px;
+}
+
+.workspace-tab.is-translate[aria-selected="true"] {
+  background-color: var(--source-accent-soft);
+  border-color: var(--source-accent-border);
+  color: var(--source-accent-text);
+}
+
+.workspace-tab.is-grammar[aria-selected="true"] {
+  background-color: var(--target-accent-soft);
+  border-color: var(--target-accent-border);
+  color: var(--target-accent-text);
+}
+
+@media (pointer: coarse) {
+  .workspace-tab {
+    min-block-size: 40px;
+  }
 }
 
 .header-actions {
@@ -235,20 +492,38 @@ textarea:focus-visible {
   }
 }
 
-/* 卡片容器 */
+/* 卡片容器（输入区与目标区语义分层区分） */
 .card-box {
   min-height: 460px;
   display: flex;
   flex-direction: column;
-  padding: 1.15rem 1.25rem 0.75rem;
+  padding: 0;
   position: relative;
+  overflow: hidden;
   contain: layout style;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
-.card-box:focus-within {
-  border-color: var(--primary);
-  box-shadow: var(--card-shadow), 0 0 0 3px var(--primary-light);
+.card-source {
+  background: var(--surface-source);
+  border-color: var(--border-source);
+  box-shadow: var(--shadow-source);
+}
+
+.card-source:focus-within {
+  border-color: var(--border-source-focus);
+  box-shadow: var(--shadow-source-focus);
+}
+
+.card-target {
+  background: var(--surface-target);
+  border-color: var(--border-target);
+  box-shadow: var(--shadow-target);
+}
+
+.card-target:focus-within {
+  border-color: var(--target-accent-border);
+  box-shadow: var(--shadow-target), 0 0 0 3px var(--target-accent-soft);
 }
 
 /* 顶部选择栏 */
@@ -257,10 +532,30 @@ textarea:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding-bottom: 0.75rem;
+  padding: 0.85rem 1.2rem;
   border-bottom: 1px solid var(--border-subtle);
-  margin-bottom: 0.75rem;
   flex-wrap: wrap;
+}
+
+.card-toolbar-source {
+  background: var(--surface-source-header);
+  border-bottom-color: var(--border-source);
+}
+
+.card-toolbar-target {
+  background: var(--surface-target-header);
+  border-bottom-color: var(--border-target);
+}
+
+.card-box > .input-textarea,
+.card-box > .output-area,
+.card-box > .grammar-output-area {
+  padding: 0.9rem 1.2rem;
+}
+
+.card-box > .card-toolbar-bottom {
+  padding: 0.72rem 1.2rem;
+  margin-top: 0;
 }
 
 .toolbar-left, .toolbar-right {
@@ -268,6 +563,82 @@ textarea:focus-visible {
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+/* 输入/目标语言下拉组合胶囊（清晰视觉角色区分） */
+.lang-select-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.25rem 0.2rem 0.4rem;
+  border-radius: 0.72rem;
+  corner-shape: squircle;
+  border: 1px solid var(--border-subtle);
+  background: var(--card-bg);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+
+.lang-select-source {
+  border-color: var(--source-accent-border);
+  background: var(--source-accent-soft);
+}
+
+.lang-select-source:hover {
+  background: var(--source-accent-hover);
+}
+
+.lang-select-source:focus-within {
+  border-color: var(--source-accent);
+  box-shadow: 0 0 0 3px var(--source-accent-soft);
+}
+
+.lang-select-target {
+  border-color: var(--target-accent-border);
+  background: var(--target-accent-soft);
+}
+
+.lang-select-target:hover {
+  background: var(--target-accent-hover);
+}
+
+.lang-select-target:focus-within {
+  border-color: var(--target-accent);
+  box-shadow: 0 0 0 3px var(--target-accent-soft);
+}
+
+.lang-role-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.12rem 0.45rem;
+  border-radius: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.lang-role-source {
+  background: var(--source-accent);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .lang-role-source {
+  color: #0b1220;
+}
+
+.lang-role-target {
+  background: var(--target-accent);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .lang-role-target {
+  color: #042f2e;
 }
 
 /* 下拉菜单与输入框 */
@@ -284,13 +655,34 @@ textarea:focus-visible {
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
+.lang-select-wrap .select-styled {
+  border: none;
+  background: transparent;
+  padding: 0.28rem 0.45rem 0.28rem 0.15rem;
+  font-weight: 600;
+  min-inline-size: 0;
+}
+
+.lang-select-wrap .select-styled:focus {
+  border: none;
+  box-shadow: none;
+}
+
+.select-source {
+  color: var(--source-accent-text);
+}
+
+.select-target {
+  color: var(--target-accent-text);
+}
+
 #sourceLangSelect {
-  max-width: 185px;
+  max-width: 175px;
   text-overflow: ellipsis;
 }
 
 #targetLangSelect {
-  max-width: 235px;
+  max-width: 220px;
   text-overflow: ellipsis;
 }
 
@@ -310,9 +702,36 @@ input.select-styled {
 /* 模式选择下拉框 (三模合一) */
 .mode-select {
   font-weight: 600;
-  color: var(--primary);
-  background: var(--primary-light);
-  border-color: transparent;
+  color: var(--source-accent-text);
+  background: var(--source-accent-soft);
+  border-color: var(--source-accent-border);
+}
+
+.result-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.18rem 0.58rem;
+  border-radius: 9999px;
+  background: var(--target-accent-soft);
+  color: var(--target-accent-text);
+  border: 1px solid var(--target-accent-border);
+  white-space: nowrap;
+  user-select: none;
+}
+
+.polish-shortcut-btn {
+  color: var(--target-accent-text);
+  border-color: var(--target-accent-border);
+  background: var(--target-accent-soft);
+  font-weight: 600;
+}
+
+.polish-shortcut-btn:hover {
+  background: var(--target-accent-hover);
+  border-color: var(--target-accent);
 }
 
 /* 互换按钮（独立居中列，零遮挡） */
@@ -949,19 +1368,21 @@ input.select-styled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *:not(.spin-slow),
-  *:not(.spin-slow)::before,
-  *:not(.spin-slow)::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
+  .drawer,
+  .swap-center-btn,
+  .toggle-switch::after {
+    transition-property: opacity, background-color, border-color, color;
+    transition-duration: 120ms;
+  }
+  .spin-slow {
+    animation-duration: 9s;
   }
 }
 
 .terminal-console {
   background: #090d16;
   color: #10b981;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.825rem;
   line-height: 1.6;
   padding: 1rem;
@@ -972,7 +1393,7 @@ input.select-styled {
   white-space: pre-wrap;
 }
 
-/* 极慢速圆环加载指示（带淡底轨与圆角弧线，3.2s 平稳转动，不受系统减弱动效 0.01ms 频闪影响） */
+/* 极慢速圆环加载指示（带淡底轨与圆角弧线，3.2s 平稳转动） */
 .spin-slow {
   color: var(--primary);
   opacity: 0.8;
@@ -1055,3 +1476,768 @@ input.select-styled {
   background: rgba(220, 38, 38, 0.14);
   color: var(--danger);
 }
+
+/* ====== 语法纠错与地道润色：独立滑动拨片开关 ====== */
+.grammar-switch-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.grammar-switch-group[hidden],
+.lang-select-wrap[hidden],
+.output-area[hidden],
+.grammar-output-area[hidden] {
+  display: none !important;
+}
+
+.grammar-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-block-size: 36px;
+  padding-inline: 0.68rem;
+  padding-block: 0.3rem;
+  border-radius: 0.72rem;
+  corner-shape: squircle;
+  font-family: inherit;
+  font-size: 0.81rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  border: 1.5px dashed var(--border-strong);
+  background-color: transparent;
+  color: var(--text-muted);
+  opacity: 0.72;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease, box-shadow 160ms ease;
+}
+
+.grammar-switch:hover {
+  opacity: 0.96;
+}
+
+.grammar-switch .switch-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  inline-size: 2rem;
+  block-size: 1.15rem;
+  padding: 0.125rem;
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, currentColor 24%, transparent);
+  flex-shrink: 0;
+  transition: background-color 160ms ease;
+}
+
+.grammar-switch .switch-thumb {
+  inline-size: 0.9rem;
+  block-size: 0.9rem;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .grammar-switch .switch-thumb {
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+.grammar-switch .switch-state {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  min-inline-size: 1.1rem;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.grammar-switch.is-on {
+  opacity: 1;
+  border-style: solid;
+  box-shadow: 0 2px 8px -4px rgba(0, 0, 0, 0.16);
+}
+
+.grammar-switch.is-on .switch-thumb {
+  transform: translateX(0.85rem);
+}
+
+.grammar-switch.is-on .switch-state {
+  opacity: 1;
+}
+
+.grammar-switch.grammar-switch-err.is-on {
+  background-color: var(--grammar-err-soft);
+  border-color: var(--grammar-err-border);
+  color: var(--grammar-err-accent);
+}
+
+.grammar-switch.grammar-switch-err.is-on .switch-track {
+  background-color: var(--grammar-err-accent);
+}
+
+.grammar-switch.grammar-switch-idiom.is-on {
+  background-color: var(--idiom-soft);
+  border-color: var(--idiom-border);
+  color: var(--idiom-accent);
+}
+
+.grammar-switch.grammar-switch-idiom.is-on .switch-track {
+  background-color: var(--idiom-accent);
+}
+
+@media (pointer: coarse) {
+  .grammar-switch {
+    min-block-size: 42px;
+  }
+}
+
+/* ====== 语法与润色三段式结构化结果 ====== */
+.grammar-output-area {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 260px;
+  max-height: 65vh;
+  contain: layout style;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 859px) {
+  .grammar-output-area {
+    min-height: 180px;
+  }
+}
+
+.grammar-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-block-size: 180px;
+  text-align: center;
+  padding-inline: 1rem;
+  color: var(--text-dim);
+  user-select: none;
+}
+
+.grammar-empty p {
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.grammar-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.78rem;
+  font-size: 0.98rem;
+}
+
+.grammar-card {
+  border-radius: 0.9rem;
+  corner-shape: squircle;
+  border: 1px solid var(--border-subtle);
+  background-color: color-mix(in oklab, var(--card-bg) 84%, transparent);
+  padding-inline: 0.92rem;
+  padding-block: 0.78rem;
+}
+
+.grammar-card-clean {
+  border-color: var(--grammar-fix-border);
+  background-color: color-mix(in oklab, var(--grammar-fix-soft) 45%, var(--card-bg));
+}
+
+.grammar-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block-end: 0.52rem;
+}
+
+.grammar-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  flex-wrap: wrap;
+}
+
+.grammar-card-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text-main);
+  letter-spacing: 0.01em;
+}
+
+.diff-click-hint {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+.count-pill {
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding-inline: 0.48rem;
+  padding-block: 0.1rem;
+  border-radius: 9999px;
+}
+
+.count-pill-grammar {
+  background-color: var(--grammar-err-soft);
+  color: var(--grammar-err-accent);
+  border: 1px solid var(--grammar-err-border);
+}
+
+.count-pill-idiomatic {
+  background-color: var(--idiom-soft);
+  color: var(--idiom-accent);
+  border: 1px solid var(--idiom-border);
+}
+
+.apply-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 30px;
+  padding: 0 0.62rem;
+  border-radius: 0.55rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--grammar-fix-accent);
+  background: var(--grammar-fix-soft);
+  border: 1px solid var(--grammar-fix-border);
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.apply-btn:hover {
+  background: color-mix(in oklab, var(--grammar-fix-accent) 20%, transparent);
+  border-color: var(--grammar-fix-accent);
+}
+
+.corrected-text {
+  font-size: 1.08rem;
+  line-height: 1.68;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.diff-legend {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.legend-dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 9999px;
+}
+
+.legend-dot-grammar {
+  background-color: var(--grammar-err-accent);
+}
+
+.legend-dot-idiomatic {
+  background-color: var(--idiom-accent);
+}
+
+.diff-paragraph {
+  font-size: 1rem;
+  line-height: 1.88;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.diff-token-btn {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  line-height: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 0.3rem;
+  transition: box-shadow 140ms ease, filter 140ms ease;
+}
+
+.diff-token-btn:hover .diff-del,
+.diff-token-btn:hover .diff-ins {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14);
+  filter: brightness(0.95);
+}
+
+.diff-token-btn.is-selected .diff-del,
+.diff-token-btn.is-selected .diff-ins {
+  box-shadow: 0 0 0 2px color-mix(in oklab, currentColor 45%, transparent);
+}
+
+.diff-del {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  padding-inline: 0.22rem;
+  padding-block: 0.05rem;
+  border-radius: 0.3rem;
+  margin-inline: 0.06rem;
+  transition: box-shadow 140ms ease, filter 140ms ease;
+}
+
+.diff-del-grammar {
+  background-color: var(--grammar-err-soft);
+  color: var(--grammar-err-accent);
+}
+
+.diff-del-idiomatic {
+  background-color: var(--idiom-soft);
+  color: var(--idiom-accent);
+  opacity: 0.92;
+}
+
+.diff-ins {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+  font-weight: 500;
+  padding-inline: 0.25rem;
+  padding-block: 0.05rem;
+  border-radius: 0.3rem;
+  margin-inline: 0.06rem;
+  transition: box-shadow 140ms ease, filter 140ms ease;
+}
+
+.diff-ins-grammar {
+  background-color: var(--grammar-fix-soft);
+  color: var(--grammar-fix-accent);
+  text-decoration-style: solid;
+}
+
+.diff-ins-idiomatic {
+  background-color: var(--idiom-soft);
+  color: var(--idiom-accent);
+  text-decoration-style: dotted;
+}
+
+/* 原生 <details> 逐条解析手风琴 */
+.grammar-issues-accordion {
+  padding-block: 0.65rem;
+}
+
+.grammar-issues-accordion::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.grammar-issues-accordion:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .grammar-issues-accordion::details-content {
+    transition: block-size 0.22s ease, content-visibility 0.22s ease;
+    transition-behavior: allow-discrete;
+  }
+}
+
+.accordion-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.42rem;
+  cursor: pointer;
+  user-select: none;
+  border-radius: 0.5rem;
+  padding-block: 0.15rem;
+}
+
+.accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  rotate: -90deg;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .summary-chevron {
+    transition: rotate 0.18s ease;
+  }
+}
+
+.grammar-issues-accordion[open] > .accordion-summary .summary-chevron {
+  rotate: 0deg;
+}
+
+.issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.52rem;
+  padding-block-start: 0.62rem;
+}
+
+.issue-item {
+  border-radius: 0.65rem;
+  padding-inline: 0.78rem;
+  padding-block: 0.58rem;
+  border-inline-start: 3px solid var(--grammar-err-accent);
+  background-color: color-mix(in oklab, var(--surface-target) 70%, var(--card-bg));
+  border-block: 1px solid var(--border-subtle);
+  border-inline-end: 1px solid var(--border-subtle);
+  transition: box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.issue-item.issue-idiomatic {
+  border-inline-start-color: var(--idiom-accent);
+}
+
+.issue-item.is-active {
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--idiom-accent) 42%, transparent);
+}
+
+.issue-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block-end: 0.32rem;
+}
+
+.issue-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding-inline: 0.46rem;
+  padding-block: 0.12rem;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.badge-grammar {
+  background-color: var(--grammar-err-soft);
+  color: var(--grammar-err-accent);
+  border: 1px solid var(--grammar-err-border);
+}
+
+.badge-idiomatic {
+  background-color: var(--idiom-soft);
+  color: var(--idiom-accent);
+  border: 1px solid var(--idiom-border);
+}
+
+.issue-change {
+  display: inline;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  word-break: break-word;
+  user-select: text;
+}
+
+.issue-reason {
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.engine-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  color: var(--text-dim);
+  padding-inline-start: 0.2rem;
+  user-select: none;
+}
+
+/* ====== 便利贴样式点击解析弹窗（横线便签纸质感 + 顶部分类色带 + 指向小三角 + 折角 + 亮暗适配） ====== */
+.sticky-note {
+  --sticky-band-current: var(--sticky-band-grammar);
+
+  position: fixed;
+  z-index: 120;
+  inline-size: min(320px, calc(100vw - 24px));
+  padding-inline: 1rem;
+  padding-block-start: 1.15rem;
+  padding-block-end: 0.875rem;
+  border-radius: 0.45rem 0.45rem 1.15rem 0.45rem;
+  color: var(--sticky-ink);
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent 23px,
+      var(--sticky-line) 23px,
+      var(--sticky-line) 24px
+    ),
+    linear-gradient(162deg, var(--sticky-bg-start) 0%, var(--sticky-bg-mid) 55%, var(--sticky-bg-end) 100%);
+  border: 1px solid var(--sticky-border);
+  box-shadow: var(--sticky-shadow);
+  transform-origin: var(--arrow-left, 50%) top;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+
+.sticky-note.is-open {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sticky-note {
+    rotate: -0.45deg;
+    transform: scale(0.92) translateY(-4px);
+    transition:
+      opacity 160ms ease-out,
+      transform 240ms ease-out;
+    transition:
+      opacity 160ms ease-out,
+      transform 260ms linear(0, 0.45 15%, 1.06 38%, 0.98 62%, 1);
+  }
+  .sticky-note.is-open {
+    transform: scale(1) translateY(0);
+  }
+}
+
+.sticky-note.sticky-note-idiomatic {
+  --sticky-band-current: var(--sticky-band-idiomatic);
+}
+
+.sticky-note.placement-top {
+  transform-origin: var(--arrow-left, 50%) bottom;
+}
+
+/* 右下角折纸效果 */
+.sticky-note::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  inline-size: 18px;
+  block-size: 18px;
+  border-start-start-radius: 0.35rem;
+  background: linear-gradient(
+    135deg,
+    var(--sticky-fold-1) 0%,
+    var(--sticky-fold-2) 48%,
+    transparent 52%
+  );
+  pointer-events: none;
+}
+
+/* 顶部粘胶分类色带 */
+.sticky-tape {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  block-size: 7px;
+  border-start-start-radius: calc(0.45rem - 1px);
+  border-start-end-radius: calc(0.45rem - 1px);
+  background-color: var(--sticky-band-current);
+  border-block-end: 1px solid color-mix(in oklab, var(--sticky-border) 55%, transparent);
+  pointer-events: none;
+}
+
+/* 指向触发词的小三角 */
+.sticky-arrow {
+  position: absolute;
+  inset-inline-start: var(--arrow-left, 50%);
+  inset-block-start: -5.5px;
+  inline-size: 11px;
+  block-size: 11px;
+  transform: translateX(-50%) rotate(45deg);
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+  background-color: var(--sticky-band-current);
+  border-inline-start: 1px solid var(--sticky-border);
+  border-block-start: 1px solid var(--sticky-border);
+  pointer-events: none;
+}
+
+.sticky-note.placement-top .sticky-arrow {
+  inset-block-start: auto;
+  inset-block-end: -5.5px;
+  clip-path: polygon(100% 100%, 0 100%, 100% 0);
+  background-color: var(--sticky-bg-end);
+  border-inline-start: none;
+  border-block-start: none;
+  border-inline-end: 1px solid var(--sticky-border);
+  border-block-end: 1px solid var(--sticky-border);
+}
+
+.sticky-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.6rem;
+}
+
+.sticky-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.sticky-counter {
+  font-size: 0.72rem;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.sticky-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border-radius: 9999px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.76;
+  cursor: pointer;
+  transition: background-color 140ms ease, opacity 140ms ease;
+}
+
+.sticky-close-btn:hover {
+  opacity: 1;
+  background-color: var(--sticky-close-hover);
+}
+
+.sticky-diff-box {
+  font-size: 0.92rem;
+  line-height: 1.65;
+  padding-inline: 0.65rem;
+  padding-block: 0.45rem;
+  margin-block-end: 0.55rem;
+  border-radius: 0.5rem;
+  background-color: var(--sticky-diff-bg);
+  border: 1px dashed var(--sticky-diff-border);
+  word-break: break-word;
+  user-select: text;
+}
+
+.sticky-reason {
+  font-size: 0.84rem;
+  line-height: 1.6;
+  margin: 0;
+  opacity: 0.95;
+  user-select: text;
+}
+
+.sticky-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: 0.7rem;
+  padding-block-start: 0.5rem;
+  border-block-start: 1px dashed var(--sticky-divider);
+}
+
+.sticky-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  min-block-size: 28px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding-inline: 0.52rem;
+  padding-block: 0.22rem;
+  border-radius: 0.42rem;
+  border: 1px solid var(--sticky-btn-border);
+  background-color: var(--sticky-btn-bg);
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.sticky-nav-btn:hover {
+  background-color: var(--sticky-btn-hover);
+}
+
+/* ====== Windows 高对比度模式 (Forced Colors Mode) ====== */
+@media (forced-colors: active) {
+  :root,
+  [data-theme="dark"] {
+    --source-accent: Highlight;
+    --source-accent-text: CanvasText;
+    --source-accent-border: ButtonBorder;
+    --target-accent: Highlight;
+    --target-accent-text: CanvasText;
+    --target-accent-border: ButtonBorder;
+    --grammar-err-accent: CanvasText;
+    --grammar-err-border: CanvasText;
+    --grammar-fix-accent: Highlight;
+    --grammar-fix-border: Highlight;
+    --idiom-accent: Highlight;
+    --idiom-border: CanvasText;
+    --border-source: CanvasText;
+    --border-target: CanvasText;
+    --border-source-focus: Highlight;
+    --border-subtle: ButtonBorder;
+    --focus-ring-color: Highlight;
+  }
+
+  .card-source,
+  .card-target,
+  .workspace-tablist,
+  .workspace-tab[aria-selected="true"],
+  .lang-select-wrap,
+  .grammar-switch,
+  .grammar-switch .switch-track,
+  .grammar-card,
+  .issue-item,
+  .count-pill,
+  .issue-badge,
+  .sticky-note {
+    border: 1px solid CanvasText;
+  }
+
+  .sticky-note {
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .sticky-tape,
+  .sticky-arrow {
+    display: none;
+  }
+
+  .grammar-switch.is-on .switch-track {
+    background-color: Highlight;
+  }
+
+  .diff-del {
+    text-decoration: line-through;
+  }
+
+  .diff-ins {
+    text-decoration: underline;
+  }
+}
+

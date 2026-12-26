@@ -159,6 +159,8 @@ DEFAULT_USER_SETTINGS: Dict[str, Any] = {
     "top_k": 20,
     "repeat_penalty": 1.05,
     "max_tokens": 4096,
+    "grammar_check_errors": True,
+    "grammar_check_idiomatic": True,
 }
 
 
@@ -385,6 +387,8 @@ class UserSettingsRequest(BaseModel):
     top_k: Optional[int] = None
     repeat_penalty: Optional[float] = None
     max_tokens: Optional[int] = None
+    grammar_check_errors: Optional[bool] = None
+    grammar_check_idiomatic: Optional[bool] = None
 
 
 class SelectModelRequest(BaseModel):

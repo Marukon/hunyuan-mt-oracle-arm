@@ -364,41 +364,43 @@ class HunyuanEngine:
         }
 
     @staticmethod
-    def is_dictionary_candidate(text: str) -> bool:
+    def is_dictionary_candidate(text: str, source_lang: str = "auto") -> bool:
         """
-        判断是否符合单字、单词或简短词组的特征 (适合自动触发词典查询)：
-        1. 无换行、无句子终止标点 (。！？!?;；)
-        2. 总长度 <= 50 个字符
-        3. 分词后 <= 4 个词 (支持 look forward to / break down 等短语)
-        4. 含中文时总长度 <= 8 个字
+        判断是否符合英文单词或简短词组的特征（适合自动触发词典查询）：
+        1. 仅对英文生效（若已显式指定源语言须为英文，且输入须为纯英文；中文等非英文输入直接进入翻译模式）
+        2. 无换行、无句子终止标点 (.。！？!?;；)
+        3. 总长度 <= 50 个字符
+        4. 至少包含英文字母，且仅由英文字母/数字/空格/连字符/撇号组成
+        5. 分词后 1~4 个词 (支持 look forward to / break down 等短语)
         """
         if not text or not text.strip():
             return False
         clean = text.strip()
 
+        if source_lang and source_lang not in ("auto", "smart") and not source_lang.lower().startswith("en"):
+            return False
+
         # 包含硬回车换行肯定不是单个单词
         if '\n' in clean or '\r' in clean:
             return False
 
-        # 包含句子或从句标点符号（含逗号、顿号、冒号、引号、括号、句末标点等）不按单词词典处理
-        if any(ch in clean for ch in '，,、：:。！？!?;；~～""“”《》()（）'):
+        # 包含句子或从句标点符号不按单词词典处理
+        if any(ch in clean for ch in '.，,、：:。！？!?;；~～""“”《》()（）'):
             return False
 
         # 长度超过 50 个字符不按查词处理
         if len(clean) > 50:
             return False
 
-        # 分词后超过 4 个词不按查词处理
-        words = re.findall(r"[A-Za-z0-9'-]+", clean)
-        if len(words) > 4:
+        # 仅对英文单词或短语生效（中文输入直接返回 False 进入翻译模式）
+        if not re.fullmatch(r"[A-Za-z0-9\s'’-]+", clean):
+            return False
+        if not re.search(r"[A-Za-z]", clean):
             return False
 
-        # 中文字符数超过 8 个字判定为句子
-        has_cjk = bool(re.search(r'[\u4e00-\u9fff]', clean))
-        if has_cjk and len(clean) > 8:
-            return False
-
-        return True
+        # 分词后 1~4 个词
+        words = re.findall(r"[A-Za-z0-9'’-]+", clean)
+        return 0 < len(words) <= 4
 
     # 学术论文风格约束（中文指令方向）
     ACADEMIC_STYLE_ZH = (
@@ -446,7 +448,7 @@ class HunyuanEngine:
         # 判定最终工作模式
         resolved_mode = mode
         if mode == "auto":
-            if self.is_dictionary_candidate(text):
+            if self.is_dictionary_candidate(text, source_lang):
                 resolved_mode = "dictionary"
             else:
                 resolved_mode = "translate"
